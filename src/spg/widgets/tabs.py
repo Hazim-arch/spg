@@ -4,7 +4,7 @@ from spg.context import ctx
 from spg.widgets import Button
 from spg.widgets.bar import Bar
 from spg.widgettypes import ColorSpec
-
+from spg.core.interwidgets import InterWidgets
 
 class Tabs:
     def __init__(

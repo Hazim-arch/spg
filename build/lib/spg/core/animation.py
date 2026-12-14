@@ -112,7 +112,6 @@ class AlphaFade(Animation):
         self.target._alpha = int(a * 255)
         self.target._dirty = True
         self._needs = self.target._alpha != old
-        print("alpha:", self.target._alpha, "t:", self._t, "p:", p)
         return p >= 1.0
 
     def finish(self) -> None:

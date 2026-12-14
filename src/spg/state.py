@@ -3,9 +3,10 @@ from typing import Callable, Any, Optional
 
 from spg.logger import dev
 from spg.core.renderable import Renderable
+from spg.core.interwidgets import InterWidgets
 
 
-class StateMachine(Renderable):
+class StateMachine(InterWidgets):
     __slots__ = ("uid", "_states", "_current", "_started", "_on_change", "_app", "_state_widgets", "_global_actions")
 
     def __init__(self, uid: str,
@@ -13,6 +14,7 @@ class StateMachine(Renderable):
                  initial: Optional[str] = None,
                  on_change: Optional[Callable[[str, str], None]] = None,
                  app: Optional[Any] = None):
+        super().__init__(uid)
         self.uid = uid
         self._states: dict[str, Callable[[], Any]] = dict(states or {})
         self._current: Optional[str] = None

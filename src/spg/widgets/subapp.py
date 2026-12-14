@@ -6,6 +6,7 @@ from spg.core.renderable import Renderable
 
 from typing import Iterable, Any
 
+
 class SubApp(Renderable):
     def __init__(self, uid: str, size: tuple[int, int], pos: tuple[int, int] = (0, 0)):
         super().__init__(uid)

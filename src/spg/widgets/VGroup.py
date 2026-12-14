@@ -1,7 +1,9 @@
 from typing import Any
+from spg.core.interwidgets import InterWidgets
 
-class SGroup:
-    def __init__(self, widgets: list[Any] | tuple[Any, ...]):
+class SGroup(InterWidgets):
+    def __init__(self, uid: str, widgets: list[Any] | tuple[Any, ...]):
+        super().__init__(uid)
         self.widgets = list(widgets)
 
     def add(self, widget: Any):

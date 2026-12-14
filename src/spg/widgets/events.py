@@ -5,11 +5,13 @@ from threading import Thread
 import pygame as py
 
 from spg.logger import dev
+from spg.core.interwidgets import InterWidgets
 
 
-class Event:
+class Event(InterWidgets):
     def __init__(self, uid: str = "event"):
         self.uid = uid
+        super().__init__(uid)
 
     @staticmethod
     def on_mouse_down(event: py.event.Event, callback: Callable) -> bool:

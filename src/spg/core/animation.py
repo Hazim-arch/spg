@@ -4,7 +4,7 @@ import math
 from typing import Any, Callable, Sequence
 
 import pygame as py
-from spg.widgettypes import ColorSpec, PosSpec, SizeSpec, resolve_color, resolve_pos
+from spg.widgettypes import ColorSpec,resolve_color
 
 Coord = tuple[float, float] | py.Vector2
 
@@ -28,7 +28,6 @@ class Animation:
                 # Snap to the end state and render once more, into base.
                 self.render(base)
 
-    # --- dirty-rect hooks (NEW) -----------------------------------------
     def needs_redraw(self) -> bool:
         """True if this animation changed visible pixels this frame."""
         return True
