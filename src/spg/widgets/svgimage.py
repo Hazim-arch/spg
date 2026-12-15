@@ -81,7 +81,6 @@ class SVGImage(Renderable):
         color: Any | None = None,
     ) -> None:
         self.uid = uid
-        self.source = source
         self.process = process
         self._color = resolve_color(color) if color is not None else py.Color(255, 255, 255)
         self.surface: py.Surface | None = None
@@ -96,6 +95,7 @@ class SVGImage(Renderable):
 
         x, y = resolve_pos(pos, size)
         super().__init__(uid, py.Rect(x, y, size[0], size[1]))
+        self.source = source
         self.bake()
 
     # --- Theme & Geometry Properties (compatible with Settings.bind) -------

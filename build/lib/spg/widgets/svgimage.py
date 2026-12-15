@@ -81,7 +81,6 @@ class SVGImage(Renderable):
         color: Any | None = None,
     ) -> None:
         self.uid = uid
-        self.source = source
         self.process = process
         self._color = resolve_color(color) if color is not None else py.Color(255, 255, 255)
         self.surface: py.Surface | None = None
@@ -96,6 +95,7 @@ class SVGImage(Renderable):
 
         x, y = resolve_pos(pos, size)
         super().__init__(uid, py.Rect(x, y, size[0], size[1]))
+        self.source = source
         self.bake()
 
     # --- Theme & Geometry Properties (compatible with Settings.bind) -------
@@ -110,6 +110,22 @@ class SVGImage(Renderable):
         self.bake()
 
     text_color = color  # Alias for Settings bindings
+
+    @property
+    def source(self) -> str | Path:
+        return self._source
+
+    @source.setter
+    def source(self, value: str | Path) -> None:
+        self._source = value
+        try:
+            self.parsed = parse_svg(value)
+            self.shapes = self.parsed["shapes"]
+        except Exception as e:
+            dev.warn("SVGImage uid=%r failed to parse %r: %s", self.uid, value, e)
+            self.parsed = {"viewBox": (0.0, 0.0, 24.0, 24.0), "shapes": [], "xml": ""}
+            self.shapes = []
+        self.bake()
 
     def resize(self, size: tuple[int, int]) -> None:
         self.rect.size = size
