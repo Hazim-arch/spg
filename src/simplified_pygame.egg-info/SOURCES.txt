@@ -1,5 +1,10 @@
 README.md
 pyproject.toml
+src/simplified_pygame.egg-info/PKG-INFO
+src/simplified_pygame.egg-info/SOURCES.txt
+src/simplified_pygame.egg-info/dependency_links.txt
+src/simplified_pygame.egg-info/requires.txt
+src/simplified_pygame.egg-info/top_level.txt
 src/spg/__init__.py
 src/spg/app.py
 src/spg/cfr.py
@@ -10,11 +15,6 @@ src/spg/helpers.py
 src/spg/logger.py
 src/spg/state.py
 src/spg/widgettypes.py
-src/spg.egg-info/PKG-INFO
-src/spg.egg-info/SOURCES.txt
-src/spg.egg-info/dependency_links.txt
-src/spg.egg-info/requires.txt
-src/spg.egg-info/top_level.txt
 src/spg/advanced/__init__.py
 src/spg/advanced/camera.py
 src/spg/advanced/manim.py

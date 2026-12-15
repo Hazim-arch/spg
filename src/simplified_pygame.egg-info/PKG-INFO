@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
-Name: spg
-Version: 0.2.0
+Name: simplified-pygame
+Version: 0.1.0
 Summary: SPG — Simplified Pygame. A tiny widget framework on top of pygame.
 Author-email: Hazim <sirdevhazim4@google.com>
 License: MIT

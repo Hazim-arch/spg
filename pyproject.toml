@@ -3,8 +3,8 @@ requires = ["setuptools>=61.0.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "spg"
-version = "0.2.0"
+name = "simplified-pygame"
+version = "0.1.0"
 authors = [{ name = "Hazim", email = "sirdevhazim4@google.com" }]
 description = "SPG — Simplified Pygame. A tiny widget framework on top of pygame."
 readme = "README.md"
