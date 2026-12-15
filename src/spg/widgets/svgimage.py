@@ -111,6 +111,22 @@ class SVGImage(Renderable):
 
     text_color = color  # Alias for Settings bindings
 
+    @property
+    def source(self) -> str | Path:
+        return self._source
+
+    @source.setter
+    def source(self, value: str | Path) -> None:
+        self._source = value
+        try:
+            self.parsed = parse_svg(value)
+            self.shapes = self.parsed["shapes"]
+        except Exception as e:
+            dev.warn("SVGImage uid=%r failed to parse %r: %s", self.uid, value, e)
+            self.parsed = {"viewBox": (0.0, 0.0, 24.0, 24.0), "shapes": [], "xml": ""}
+            self.shapes = []
+        self.bake()
+
     def resize(self, size: tuple[int, int]) -> None:
         self.rect.size = size
         self.bake()
