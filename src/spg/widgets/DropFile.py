@@ -5,7 +5,7 @@ from typing import Any
 
 import pygame
 
-from spg.widgets import Label
+from spg.widgets.label import Label
 from spg.widgettypes import ColorSpec, PosSpec, SizeSpec, resolve_color
 
 

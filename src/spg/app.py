@@ -1,24 +1,42 @@
 from __future__ import annotations
-from typing import Iterable, Any, overload
+
 import os
+from typing import Any, Callable, Iterable, overload
 
 import pygame as py
 
 from spg.context import ctx
-from spg.logger import log, dev, enable_debug
-from spg.widgets.window import Window
-from spg.core.renderable import Renderable
 from spg.core.interwidgets import InterWidgets
+from spg.core.renderable import Renderable
+from spg.logger import enable_debug, log, log_created, set_logging
+from spg.widgettypes import SizeSpec
+from spg.widgets.theme import Theme
+from spg.widgets.window import Window
 
 type WidgetType = Renderable | InterWidgets
 
+
 class App:
-    def __init__(self, title: str = "SPG", debug: bool = False,
-                 size=(800, 600)):
-        """"Creates a Pygame Window (an SPG Window)"""
+    def __init__(
+        self,
+        title: str = "SPG",
+        logging: bool = False,
+        debug: bool = False,
+        size: SizeSpec = (800, 600),
+        theme: Theme | None = None,
+    ) -> None:
+        """Creates a the main loop helper funcitons and all the other stuff."""
+        log_created(App, title=title, size=size, debug=debug)
 
         os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "hide"
         ctx.app = self
+        if theme is not None:
+            self.theme = theme
+        elif getattr(ctx, "_theme", None) is not None:
+            self.theme = ctx._theme
+        else:
+            self.theme = Theme()
+        ctx._theme = self.theme
 
         self.window = Window("window", title, size=size)
         py.scrap.init()
@@ -26,13 +44,22 @@ class App:
         self._by_uid: dict[str, Any] = {}
         self.clock = self.window.clock
         self.target_fps = 60
-        self.state = None
+        self.state: Any = None
+        self._full_screen_dirty: bool = False
+        self._last_window_bg: py.Color = py.Color(self.window.bg)
 
+        if not logging:
+            set_logging(False)
+        else:
+            set_logging(True)
         if debug:
             enable_debug()
 
-        log.info("App ready: %r  %dx%d", title, *self.window.size)
-        self.delayed_tasks = []
+        self.delayed_tasks: list[dict[str, Any]] = []
+
+    def invalidate_screen(self) -> None:
+        """Request a full-window repaint and display flip on the next frame."""
+        self._full_screen_dirty = True
 
     # --- registry --------------------------------------------------------
 
@@ -54,7 +81,7 @@ class App:
                 elif isinstance(entry, Renderable):
                     yield entry
 
-    def _walk(self, root):
+    def _walk(self, root: Any) -> Iterable[Any]:
         if root is None:
             return
         seen = {id(root)}
@@ -68,7 +95,7 @@ class App:
                 seen.add(id(child))
                 stack.append(child)
 
-    def _register(self, root) -> None:
+    def _register(self, root: Any) -> None:
         for w in self._walk(root):
             uid = getattr(w, "uid", None)
             if uid is None:
@@ -82,17 +109,19 @@ class App:
             self._by_uid[uid] = w
 
     def add(self, widget: Renderable) -> None:
-        """Draws and adds its uid to the Window"""
+        """Draws and adds its uid to the Window."""
         if widget not in self._widgets:
             self._widgets.append(widget)
         self._register(widget)
-        dev.debug("App.add uid=%r", widget.uid)
+        widget._dirty = True
+        log.info(f"[App] ({self.window.uid})    Added <{type(widget).__name__}: {widget.uid}>")
 
     def remove(self, widget: Renderable) -> None:
-        """Deletes its visuals and removes its uid from the Window"""
+        """Deletes its visuals and removes its uid from the Window."""
         if widget in self._widgets:
             self._widgets.remove(widget)
-            dev.debug("App.remove uid=%r", widget.uid)
+            self._full_screen_dirty = True
+            log.info(f"[App] ({self.window.uid})    Deleted <{type(widget).__name__}: {widget.uid}>")
 
             for w in self._walk(widget):
                 uid = getattr(w, "uid", None)
@@ -102,7 +131,7 @@ class App:
     def register(self, widget: Any) -> None:
         """Register by uid without making it visible."""
         self._register(widget)
-        dev.debug("App.register uid=%r", getattr(widget, "uid", None))
+        log.debug(f"[App] ({self.window.uid})    Registered <{type(widget).__name__}: {widget.uid}>")
 
     @overload
     def get(self, uid: str) -> WidgetType: ...
@@ -123,23 +152,53 @@ class App:
             )
         return widget
 
-    # --- compat aliases --------------------------------------------------
-
-    add_widget = add
-    remove_widget = remove
-    get_widget = get
-
     @property
     def widgets(self) -> list[Renderable]:
         return self._widgets
 
     # --- lifecycle -------------------------------------------------------
 
+    def _repaint_full(self) -> None:
+        self.window.fill()
+        self.draw()
+        for w in self._widgets:
+            if not getattr(w, "visible", True):
+                continue
+            self._blit_widget(w, self.window.screen)
+            w.draw_overlay(self.window.screen)
+        self.window.flip()
+        self.collect_dirty_rects(self._widgets, clear_dirty=True)
+        self._full_screen_dirty = False
+        self._last_window_bg = py.Color(self.window.bg)
+
+    def _blit_widget(self, w: Any, screen: py.Surface) -> None:
+        """Draw a widget, honoring w._alpha even if w.draw() overrides."""
+        alpha = getattr(w, "_alpha", 255)
+        surf = getattr(w, "surface", None)
+        if alpha >= 255 or surf is None:
+            w.draw(screen)
+            return
+
+        cache = getattr(w, "_alpha_surf_cache", None)
+        key = (id(surf), surf.get_size(), alpha)
+        if cache is None or cache[0] != key:
+            faded = surf.copy()
+            faded.set_alpha(alpha)
+            cache = (key, faded)
+            w._alpha_surf_cache = cache
+
+        w.surface = cache[1]
+        try:
+            w.draw(screen)
+        finally:
+            w.surface = surf
+
     def run(self) -> None:
         if self.state is not None and hasattr(self.state, "start"):
             self.state.start()
 
         self.resize(self.window.size)
+        self._repaint_full()
 
         while self.window.running:
             dt = self.clock.tick(self.target_fps) / 1000.0
@@ -160,6 +219,7 @@ class App:
 
             if resized_to is not None:
                 self.resize(resized_to)
+                self._full_screen_dirty = True
 
             for task in self.delayed_tasks[:]:
                 task["time_left"] -= dt
@@ -169,9 +229,15 @@ class App:
                         try:
                             task["callback"]()
                         except Exception as e:
-                            dev.error("wait callback error: %s", e)
+                            log.error(f"[App] ({self.window.uid})    wait callback error: {e}")
 
-            self.window.fill()
+            if hasattr(self.window, "animator") and hasattr(self.window.animator, "update"):
+                self.window.animator.update(dt)
+
+            curr_bg = py.Color(self.window.bg)
+            if curr_bg != self._last_window_bg:
+                self._full_screen_dirty = True
+
             pre_dirty_rects = [
                 py.Rect(w.rect)
                 for w in self._widgets
@@ -187,18 +253,8 @@ class App:
                 clear_dirty=True,
             )
 
-            if resized_to is not None:
-                self.window.fill()
-                self.draw()
-                for w in self._widgets:
-                    if not getattr(w, "visible", True):
-                        continue
-                    self._blit_widget(w, self.window.screen)
-                    w.draw_overlay(self.window.screen)
-                self.window.flip()
-                # Refresh last-drawn bookkeeping so next frame doesn't
-                # think everything moved.
-                self.collect_dirty_rects(self._widgets, clear_dirty=True)
+            if self._full_screen_dirty or resized_to is not None:
+                self._repaint_full()
             elif dirty_rects:
                 for r in dirty_rects:
                     self.window.screen.fill(self.window.bg, r)
@@ -211,6 +267,7 @@ class App:
                         self._blit_widget(w, self.window.screen)
                         w.draw_overlay(self.window.screen)
                 self.present_dirty(dirty_rects)
+                self._last_window_bg = curr_bg
 
         log.info("App closed")
 
@@ -226,16 +283,17 @@ class App:
         """Called with the new (w, h) when the window is resized."""
 
     def update(self, dt: float) -> None:
-        pass
+        """Called with delta time every frame."""
 
-    def wait(self, seconds: float, callback):
+    def wait(self, seconds: float, callback: Callable[[], Any]) -> None:
         """Non-blocking delay. Runs callback after 'seconds' without freezing the app."""
         self.delayed_tasks.append({
             "time_left": seconds,
             "callback": callback,
         })
+        log.debug(f"[App] ({self.window.uid})    Added task (wait) {callback.__name__} that will be executed in the next {seconds}s")
 
-    def rotate_widget(self, widget: Renderable, angle: float):
+    def rotate_widget(self, widget: Renderable, angle: float) -> None:
         """Rotates a widget's surface by a specified angle while preserving its center position."""
         if not hasattr(widget, "surface") or widget.surface is None:
             return
@@ -244,6 +302,7 @@ class App:
         widget.surface = py.transform.rotate(widget.surface, angle)
         widget.rect = widget.surface.get_rect(center=center_pos)
         widget._dirty = True
+        log.debug(f"[App] ({self.window.uid})    rotated <{type(widget).__name__}: {widget.uid}> by {angle} degrees")
 
     def collect_dirty_rects(
         self,
@@ -263,7 +322,7 @@ class App:
         screen_rect = self.window.screen.get_rect()
         dirty: list[py.Rect] = []
 
-        def _emit(r):
+        def _emit(r: Any) -> None:
             if r is None:
                 return
             clipped = py.Rect(r).clip(screen_rect)
@@ -284,9 +343,7 @@ class App:
                 if moved:
                     _emit(prev)
 
-            # Extend the dirty area for any animation that draws outside
-            # the widget's own rect (shapes, spinning lines, LaTeX, etc.).
-            animator = getattr(w, "animator", None)
+            animator = getattr(w, "_animator", None)
             if animator is not None:
                 for a in getattr(animator, "_active", ()):
                     rr = getattr(a, "render_rect", None)
@@ -309,19 +366,3 @@ class App:
         """Updates only the given dirty rects if non-empty."""
         if dirty_rects:
             py.display.update(dirty_rects)
-
-    def _blit_widget(self, w, screen: py.Surface) -> None:
-        """Draw a widget, honoring w._alpha even if w.draw() overrides."""
-        alpha = getattr(w, "_alpha", 255)
-        surf = getattr(w, "surface", None)
-        if alpha >= 255 or surf is None:
-            w.draw(screen)
-            return
-        # Temporarily swap surface with a faded copy so w.draw() blits it.
-        faded = surf.copy()
-        faded.set_alpha(alpha)
-        w.surface = faded
-        try:
-            w.draw(screen)
-        finally:
-            w.surface = surf

@@ -5,7 +5,7 @@ from typing import Any
 
 import pygame as py
 
-from spg.logger import dev
+from spg.logger import log, log_created
 from spg.widgets.label import Label
 from spg.widgettypes import ColorSpec, PosSpec, SizeSpec, W, resolve_color
 
@@ -15,11 +15,11 @@ class TextBox(Label):
 
     def __init__(
         self,
-        uid: str,
-        text: str = "",
+        uid: str = "text box",
+        text: str = "hello, world",
         align: str = "center",
-        size: SizeSpec = (200, 40),
-        pos: PosSpec = (0, 0),
+        size: SizeSpec = (123, 50),
+        pos: PosSpec = (100, 100),
         *,
         on_submit: Callable[[str], Any] | None = None,
         placeholder: str = "",
@@ -27,7 +27,9 @@ class TextBox(Label):
         text_color: ColorSpec | None = None,
         max_length: int = 64,
         **kwargs: Any,
+
     ) -> None:
+        log_created(TextBox, on_submit=on_submit)
         self.uid: str = uid
         self.placeholder: str = placeholder
         self.on_submit: Callable[[str], Any] | None = on_submit
@@ -53,7 +55,7 @@ class TextBox(Label):
             inside: bool = self.rect.collidepoint(event.pos)
             if inside and not self.active:
                 self.active = True
-                dev.debug("TextBox uid=%r focused", self.uid)
+                log.debug(f"[{type(self).__name__}] ({self.uid})   Focused")
                 if self.input_highlight and self.bg_color is not None:
                     c = resolve_color(self.bg_color)
                     self.new_color = (
@@ -65,7 +67,7 @@ class TextBox(Label):
 
             elif not inside and self.active:
                 self.active = False
-                dev.debug("TextBox uid=%r unfocused", self.uid)
+                log.debug(f"[{type(self).__name__}] ({self.uid})   Not focused")
                 if self.input_highlight and self.bg_color is not None:
                     c = resolve_color(self.bg_color)
                     self.new_color = (
@@ -91,7 +93,7 @@ class TextBox(Label):
                             self.text = (self.text + pasted_text)[: self.max_length]
                             self.bake()
                     except Exception as e:
-                        dev.warning("Paste failed: %s", e)
+                        log.warning(f"[{type(self).__name__}] ({self.uid})   FAILED TO COPY")
                 elif event.key == py.K_BACKSPACE:
                     self.text = self.text[:-1]
                     self.bake()

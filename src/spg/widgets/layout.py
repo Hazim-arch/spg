@@ -2,35 +2,52 @@ from __future__ import annotations
 
 import pygame as py
 
-from spg.core.renderable import Renderable
-from spg.widgettypes import PosSpec, W, resolve_pos
 from spg.context import ctx
+from spg.core.renderable import Renderable
+from spg.logger import log, log_created
+from typing import Iterable
+from spg.widgettypes import PosSpec, W, resolve_pos
 
 
 class _Box(Renderable):
-    DEFAULT_SPACING: int = 10
+    widget_type: W = W.LAYOUT
 
     def __init__(
         self,
-        uid: str,
+        uid: str = "FlexBox",
         pos: PosSpec = (0, 0),
-        spacing: int | None = None,
+        spacing: int = 10,
     ) -> None:
-        self.uid: str = uid
-        self._spacing: int = spacing if spacing is not None else self.DEFAULT_SPACING
+        self._spacing: int = max(0, int(spacing))
         x, y = resolve_pos(pos)
         super().__init__(uid, py.Rect(x, y, 0, 0))
         self.children: list[Renderable] = []
+        log_created(type(self).__name__, uid=uid, pos=pos, spacing=spacing)
 
-    def add(self, child: Renderable) -> None:
-        if child not in self.children:
-            self.children.append(child)
-            self.reposition()
+    def add(self, child: Renderable | Iterable[Renderable]) -> None:
+        if isinstance(child, Renderable):
+            if child not in self.children:
+                self.children.append(child)
+                self.reposition()
+                self._dirty = True
+                log.debug(f"[{type(self).__name__}] ({self.uid})   Added {child}")
+        elif isinstance(child, Iterable):
+            added = False
+            for w in child:
+                if isinstance(w, Renderable) and w not in self.children:
+                    self.children.append(w)
+                    added = True
+            if added:
+                self.reposition()
+                self._dirty = True
+                log.debug(f"[{type(self).__name__}] ({self.uid})   Added batch of {len(self.children)} children")
 
     def remove(self, child: Renderable) -> None:
         if child in self.children:
             self.children.remove(child)
             self.reposition()
+            self._dirty = True
+            log.debug(f"[{type(self).__name__}] ({self.uid})   Removed {child}")
 
     def reposition(self) -> None:
         pass
@@ -41,8 +58,9 @@ class _Box(Renderable):
 
     @spacing.setter
     def spacing(self, v: int) -> None:
-        self._spacing = int(v)
+        self._spacing = max(0, int(v))
         self.reposition()
+        self._dirty = True
 
     def handle_event(self, event: py.event.Event) -> None:
         for c in self.children:
@@ -53,16 +71,20 @@ class _Box(Renderable):
         for c in self.children:
             c.update(dt)
 
-    def draw(self, screen=None) -> None:
+    def draw(self, screen: py.Surface | None = None) -> None:
         if screen is None:
             screen = ctx.window
+        if not getattr(self, "_visible", True):
+            return
         for c in self.children:
-            c.draw(screen)
+            if getattr(c, "_visible", True):
+                c.draw(screen)
 
     def draw_overlay(self, screen: py.Surface) -> None:
         super().draw_overlay(screen)
         for c in self.children:
-            c.draw_overlay(screen)
+            if getattr(c, "_visible", True):
+                c.draw_overlay(screen)
 
     @property
     def pos(self) -> tuple[int, int]:
@@ -74,7 +96,7 @@ class _Box(Renderable):
         self.rect.x, self.rect.y = x, y
         self._dirty = True
         self.reposition()
-
+        log.debug(f"[{type(self).__name__}] ({self.uid})   Changed position to {v}")
 
 class HBox(_Box):
     widget_type: W = W.HBOX
@@ -88,16 +110,19 @@ class HBox(_Box):
         for c in self.children:
             c.rect.x = x
             c.rect.y = y
-            x += c.rect.width + self.spacing
-            total_width += c.rect.width + self.spacing
+            if hasattr(c, "_dirty"):
+                c._dirty = True
+            if hasattr(c, "reposition") and callable(c.reposition):
+                c.reposition()
+            step = c.rect.width + self.spacing
+            x += step
+            total_width += step
             if c.rect.height > max_height:
                 max_height = c.rect.height
 
-        # Update container size dynamically
-        self.rect.width = max(0, total_width - self.spacing)
+        self.rect.width = max(0, total_width - self.spacing) if self.children else 0
         self.rect.height = max_height
-
-
+        
 class VBox(_Box):
     widget_type: W = W.VBOX
 
@@ -110,11 +135,13 @@ class VBox(_Box):
         for c in self.children:
             c.rect.x = x
             c.rect.y = y
-            y += c.rect.height + self.spacing
-            total_height += c.rect.height + self.spacing
+            if hasattr(c, "_dirty"):
+                c._dirty = True
+            step = c.rect.height + self.spacing
+            y += step
+            total_height += step
             if c.rect.width > max_width:
                 max_width = c.rect.width
 
-        # Update container size dynamically so it's not 0x0
         self.rect.width = max_width
-        self.rect.height = max(0, total_height - self.spacing)
+        self.rect.height = max(0, total_height - self.spacing) if self.children else 0

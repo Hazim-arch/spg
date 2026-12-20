@@ -3,11 +3,13 @@ import threading
 import time
 from typing import Optional
 import requests
-from spg.logger import log, dev
+from spg.logger import log, log_created
+from spg.core.interwidgets import InterWidgets
 
 
-class LLMProvider:
+class LLMProvider(InterWidgets):
     def __init__(self, name: str, model: str, api_key: str | None = None, base_url: str | None = None):
+        log_created(LLMProvider, name=name, model=model, base_url=base_url)
         self.name = name
         self.model = model
         self.api_key = api_key
@@ -130,10 +132,11 @@ class OllamaProvider(LLMProvider):
         return data.get("message", {}).get("content", "")
 
 
-class ChatBot:
+class ChatBot(InterWidgets):
     TIMEOUT = 180
 
     def __init__(self, providers: list[LLMProvider], system_prompt: str):
+        log_created(ChatBot, providers, system_prompt)
         if not providers:
             raise ValueError("ChatBot: at least one provider is required")
         self.providers = providers
@@ -143,12 +146,12 @@ class ChatBot:
         self._last_reply: Optional[str] = None
         self._last_error: Optional[str] = None
         self._lock = threading.Lock()
-        dev.debug("ChatBot ready with providers: %s", [p.name for p in self.providers])
+        log.debug(f"[ChatBot] ({self.uid})    Ready with providers {[p.name for p in self.providers]}")
 
     def ask(self, msg: str, image_b64: str | None = None) -> bool:
         with self._lock:
             if self._state == "loading":
-                log.warning("ChatBot.ask: already loading; ignoring")
+                log.warning(f"[ChatBot] ({self.uid})    Already loading qury Ignoring {msg}")
                 return False
             self._state = "loading"
             self._last_reply = None
@@ -199,7 +202,7 @@ class ChatBot:
 
                     if r.status_code == 429:
                         if attempt == 0:
-                            log.info("ChatBot: %s rate limited, waiting 3s...", provider.name)
+                            log.info(f"[ChatBot] ({self.uid})    {provider.name}'s rate is limited, waiting 3s...")
                             time.sleep(3)
                             continue
                         raise RuntimeError("Rate limited (429)")
@@ -213,7 +216,7 @@ class ChatBot:
 
                     return reply
                 except Exception as e:
-                    dev.warning("ChatBot: %s failed: %s", provider.name, e)
+                    log.warning(f"[ChatBot] ({self.uid})    {provider.name} FAILED WITH {e}")
                     errors.append(f"{provider.name}: {e}")
                     break
 

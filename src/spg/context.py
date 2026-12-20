@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Optional, Any
 
 if TYPE_CHECKING:
     import pygame as py
@@ -7,11 +7,12 @@ if TYPE_CHECKING:
 
 
 class _Context:
-    __slots__ = ("_app", "_frame_event")
+    __slots__ = ("_app", "_frame_event", "_theme")
 
     def __init__(self):
         self._app: Optional["App"] = None
         self._frame_event: Optional["py.event.Event"] = None
+        self._theme: Any = None
 
     @property
     def app(self) -> "App":
@@ -22,6 +23,15 @@ class _Context:
             )
         return self._app
 
+    @property
+    def theme(self) -> Any:
+        if self._app is not None:
+            return self._app.theme
+        if self._theme is None:
+            from spg.widgets.theme import Theme
+            self._theme = Theme()
+        return self._theme
+        
     @app.setter
     def app(self, value: "App") -> None:
         self._app = value
@@ -44,6 +54,5 @@ class _Context:
     @property
     def event(self) -> Optional["py.event.Event"]:
         return self._frame_event
-
 
 ctx = _Context()

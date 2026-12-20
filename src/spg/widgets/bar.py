@@ -4,7 +4,7 @@ from typing import Any, TypedDict
 
 import pygame as py
 
-from spg.logger import dev
+from spg.logger import log, log_created
 from spg.widgets.label import Label
 from spg.widgettypes import PosSpec, SizeSpec, W, resolve_size
 from spg.context import ctx
@@ -22,13 +22,14 @@ class Bar(Label):
 
     def __init__(
         self,
-        uid: str,
+        uid: str = "bar",
         first_item: Any | None = None,
-        size: SizeSpec | str = (0, 50),
+        size: SizeSpec | str = (800, 50),
         pos: PosSpec = (0, 0),
         align: str = "left",
         **kwargs: Any,
     ) -> None:
+        log_created(Bar)
         self.uid: str = uid
         self.items: list[_BarEntry] = []
 
@@ -56,7 +57,7 @@ class Bar(Label):
                 return (self.THICKNESS, ch)
             if key == "right":
                 return (self.THICKNESS, ch)
-            dev.warn("unknown Bar size %r; using default", size)
+            log.warning(f"[Bar] ({self.uid})   UNKOWN SIZE")
             return (cw, self.THICKNESS)
         return resolve_size(size)
 
@@ -73,10 +74,12 @@ class Bar(Label):
             }
         )
         self._reposition()
+        log.debug(f"[Bar] ({self.uid})   Added item {item} aligned to {align} with padding {padding}")
 
     def remove_item(self, item: Any) -> None:
         self.items = [e for e in self.items if e["widget"] is not item]
         self._reposition()
+        log.debug(f"[bar] ({self.uid})   Removed item {item}")
 
     # --- layout ----------------------------------------------------------
 

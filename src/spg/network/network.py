@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from encodings import mac_arabic
 import threading
 from types import TracebackType
 from typing import Any, Self, TypeAlias
@@ -10,7 +11,8 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 from spg.context import ctx
-from spg.logger import dev, log
+from spg.logger import log_created, log
+from spg.core.interwidgets import InterWidgets
 
 JsonDict: TypeAlias = dict[str, Any]
 JsonValue: TypeAlias = dict[str, Any] | list[Any] | str | int | float | bool | None
@@ -19,16 +21,20 @@ Headers: TypeAlias = dict[str, str]
 ResponseCallback: TypeAlias = Callable[[JsonValue], Any]
 
 
-class Request:
+class Request(InterWidgets):
     """A lightweight HTTP client wrapper around `requests.Session`."""
 
     def __init__(
         self,
-        server_address: str,
+        uid: str = "request",
+        server_address: str = "127.0.0.1",
         default_timeout: float = 10.0,
         max_retries: int = 3,
         backoff_factor: float = 0.5,
     ) -> None:
+        log_created(Request, server_address=server_address, 
+                    default_timeout=default_timeout, max_retries=max_retries, 
+                    backoff_factor=backoff_factor)
         self.server_address: str = server_address.rstrip("/")
         self.default_timeout: float = default_timeout
         self.session: requests.Session = self._create_session(
@@ -64,6 +70,7 @@ class Request:
 
     def close(self) -> None:
         self.session.close()
+        log.debug(f"[Request] ({self.uid})    Closed")
 
     def _build_url(self, end_point: str) -> str:
         clean_endpoint: str = end_point.lstrip("/")
@@ -81,7 +88,7 @@ class Request:
         url: str = self._build_url(end_point)
         timeout: float = time_out if time_out is not None else self.default_timeout
 
-        dev.debug(f"{method} {url} | params={params} | payload={payload}")
+        log.debug(f"[Request] ({self.uid})    sent {method} from {url} with params {params} and payload {payload}")
 
         try:
             response: requests.Response = self.session.request(
@@ -93,7 +100,7 @@ class Request:
                 timeout=timeout,
             )
             response.raise_for_status()
-            dev.debug(f"{method} {url} -> {response.status_code}")
+            log.debug(f"[Request] ({self.uid})    Status of {method} from {url} is {response.status_code}")
 
             if response.content:
                 try:
@@ -103,13 +110,13 @@ class Request:
             return None
 
         except requests.exceptions.HTTPError as err:
-            dev.error(f"HTTP Error on {method} {url}: {err}")
+            log.error(f"[Request] ({self.uid})    HTTP Error on {method} from {url}: {err}")
         except requests.exceptions.Timeout:
-            dev.error(f"Timeout on {method} {url} after {timeout}s")
+            log.debug(f"[Request] ({self.uid})    TimedOut on {method} from {url} after {timeout}s")
         except requests.exceptions.ConnectionError:
-            dev.error(f"Connection Error: Could not connect to {url}")
+            log.debug(f"[Request] ({self.uid})    Could not connect to {url}")
         except requests.exceptions.RequestException as err:
-            dev.error(f"Request Error on {method} {url}: {err}")
+            log.debug(f"[Request] ({self.uid})    Requst Error on {method} from {url}: {err}")
 
         return None
 
@@ -274,7 +281,7 @@ class Request:
         )
 
 
-class Server:
+class Server(InterWidgets):
     """A lightweight FastAPI server wrapper designed for SPG applications.
 
     Wraps `FastAPI` and `uvicorn` with clean route decorators, optional CORS
@@ -295,6 +302,7 @@ class Server:
         port: int = 8000,
         enable_cors: bool = True,
     ) -> None:
+        log_created(Server, title=title, host=host, port=port, enable_cors=enable_cors)
         """Initializes the FastAPI server wrapper.
 
         Args:
@@ -323,6 +331,7 @@ class Server:
     @property
     def url(self) -> str:
         """Returns the base HTTP URL for this server (e.g., 'http://127.0.0.1:8000')."""
+        log.debug(f"[Request] ({self.uid})    Url is https://{self.host}:{self.port}")
         return f"http://{self.host}:{self.port}"
 
     @property
@@ -372,7 +381,7 @@ class Server:
             Self for method chaining.
         """
         if self.running:
-            dev.warn("Server %r is already running on %s", self.title, self.url)
+            log.debug(f"[Request] ({self.uid})    Server {self.title} is already running from {self.url}")
             return self
 
         config = uvicorn.Config(
@@ -391,8 +400,9 @@ class Server:
             )
             self._thread.start()
             log.info("Server %r listening on %s (background)", self.title, self.url)
+            log.debug(f"[Server] ({self.uid})    Server {self.title} listening on {self.url} (Background)")
         else:
-            log.info("Server %r listening on %s (blocking)", self.title, self.url)
+            log.debug(f"[Server] ({self.uid})    Server {self.title} listening on {self.url} (Blocking)")
             self._uvicorn_server.run()
 
         return self
@@ -405,7 +415,7 @@ class Server:
             self._thread.join(timeout=2.0)
         self._uvicorn_server = None
         self._thread = None
-        log.info("Server %r stopped", self.title)
+        log.debug(f"[Server] ({self.uid})    Stopped Server {self.title}")
 
     def __enter__(self) -> Self:
         """Starts the server in the background when entering a context block."""

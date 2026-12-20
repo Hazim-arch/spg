@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from spg.context import ctx
-from spg.logger import dev
+from spg.logger import log, log_created
 from spg.widgettypes import resolve_color
 from spg.widgets.yaml import YAML
 from spg.core.interwidgets import InterWidgets
@@ -19,6 +19,7 @@ class Settings(InterWidgets):
         filepath: str = "settings.yml",
         defaults: dict[str, str] | None = None,
     ) -> None:
+        log_created(Settings)
         super().__init__(uid)
         self.uid: str = uid
         self.schema: dict[str, dict[str, Any]] = schema
@@ -60,7 +61,7 @@ class Settings(InterWidgets):
         self.current[group] = option
         self._apply(group, option, allow_animation=True)
         self._yaml.add(f"{group}={option}")
-        dev.debug("Settings switched %s -> %s", group, option)
+        log.debug(f"[Settings] (self.uid)    Switched to {option}")
 
     def toggle(self, group: str) -> str:
         """Cycle to the next option in a settings group and return the new active option."""
@@ -110,6 +111,7 @@ class Settings(InterWidgets):
 
         if self.current.get(group) == option:
             self._apply_rules([rule], allow_animation=False)
+        log.debug(f"[Settings] (self.uid)    Binded {target}.{property} = value with animation {animation}, for {duration}s")
         return self
 
     # --- internals -------------------------------------------------------

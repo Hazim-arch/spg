@@ -1,9 +1,10 @@
 from __future__ import annotations
 from typing import Callable, Any, Optional
 
-from spg.logger import dev
+from spg.logger import log, log_created
 from spg.core.renderable import Renderable
 from spg.core.interwidgets import InterWidgets
+from spg.context import ctx
 
 
 class StateMachine(InterWidgets):
@@ -12,14 +13,15 @@ class StateMachine(InterWidgets):
     def __init__(self, uid: str,
                  states: Optional[dict[str, Callable[[], Any]]] = None,
                  initial: Optional[str] = None,
-                 on_change: Optional[Callable[[str, str], None]] = None,
-                 app: Optional[Any] = None):
+                 on_change: Optional[Callable[[str, str], None]] = None):
+        
+        log_created(StateMachine, uid=uid, states=states, initial=initial, on_change=on_change)
         super().__init__(uid)
         self.uid = uid
         self._states: dict[str, Callable[[], Any]] = dict(states or {})
         self._current: Optional[str] = None
         self._started = False
-        self._app = app
+        self._app = ctx.app
         self._state_widgets: dict[str, list[Renderable]] = {}
         self._global_actions: list[tuple[Callable[[str], Any], set[str]]] = []
 
@@ -34,8 +36,6 @@ class StateMachine(InterWidgets):
             self._current = initial
         elif self._states:
             self._current = next(iter(self._states))
-
-        dev.debug("StateMachine %r initial=%r", uid, self._current)
 
     @property
     def current(self) -> Optional[str]:
@@ -60,7 +60,7 @@ class StateMachine(InterWidgets):
     def _auto_cleanup_on_change(self, prev: str, name: str) -> None:
         """Automatically removes widgets belonging to the previous state."""
         if prev in self._state_widgets:
-            dev.debug("StateMachine %r cleaning up widgets for state %r", self.uid, prev)
+            log.debug(f"[Renderable] ({self.uid})   Cleaned up Widgets for state {prev}")
             for widget in self._state_widgets[prev]:
                 if self._app is not None:
                     self._app.remove(widget)
@@ -94,7 +94,7 @@ class StateMachine(InterWidgets):
         if self._on_change is not None and prev is not None:
             self._on_change(prev, name)
         
-        dev.debug("StateMachine %r: %s -> %s", self.uid, prev, name)
+        log.debug(f"[Renderable] ({self.uid})   Changed state from {prev} to {name}")
         
         # 1. Run the specific state's action function
         result = self._states[name]()

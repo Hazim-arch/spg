@@ -1,3 +1,4 @@
+LICENSE.txt
 README.md
 pyproject.toml
 src/simplified_pygame.egg-info/PKG-INFO
@@ -17,7 +18,6 @@ src/spg/state.py
 src/spg/widgettypes.py
 src/spg/advanced/__init__.py
 src/spg/advanced/camera.py
-src/spg/advanced/manim.py
 src/spg/advanced/progress_bar.py
 src/spg/advanced/search_bar.py
 src/spg/advanced/sidebar.py
@@ -48,11 +48,10 @@ src/spg/widgets/image.py
 src/spg/widgets/label.py
 src/spg/widgets/layout.py
 src/spg/widgets/settings.py
-src/spg/widgets/subapp.py
-src/spg/widgets/surface.py
 src/spg/widgets/svgimage.py
 src/spg/widgets/tabs.py
 src/spg/widgets/text_box.py
+src/spg/widgets/theme.py
 src/spg/widgets/vid.py
 src/spg/widgets/window.py
 src/spg/widgets/yaml.py

@@ -4,9 +4,29 @@ import math
 from typing import Any, Callable, Sequence
 
 import pygame as py
-from spg.widgettypes import ColorSpec,resolve_color
+from spg.logger import log, log_created
+from spg.widgettypes import ColorSpec, PosSpec, resolve_color, resolve_pos, theme_color
 
 Coord = tuple[float, float] | py.Vector2
+
+
+def _target_uid(target: Any) -> str:
+    return str(getattr(target, "uid", id(target)))
+
+
+def _clamp_channel(val: int) -> int:
+    return max(0, min(255, int(val)))
+
+
+def _fill_overlay(rect: py.Rect, color: py.Color, alpha: int) -> py.Surface:
+    s = py.Surface((max(1, rect.width), max(1, rect.height)), py.SRCALPHA)
+    s.fill((color.r, color.g, color.b, _clamp_channel(alpha)))
+    return s
+
+
+# ---------------------------------------------------------------------------
+# Base Animation
+# ---------------------------------------------------------------------------
 
 
 class Animation:
@@ -14,6 +34,7 @@ class Animation:
 
     def __init__(self, target: Any) -> None:
         self.target: Any = target
+        log.debug(f"[Aniamtion] ({_target_uid(target)})   Created animation {type(self).__name__}")
 
     def update(self, dt: float) -> bool:
         return True
@@ -25,25 +46,18 @@ class Animation:
         if self._bake_on_finish:
             base: py.Surface | None = getattr(self.target, "base_surface", None)
             if base is not None:
-                # Snap to the end state and render once more, into base.
                 self.render(base)
+                if hasattr(self.target, "_dirty"):
+                    self.target._dirty = True
+                log.debug(f"[Aniamtion] ({_target_uid(self.target)})   baked to base_surface")
 
     def needs_redraw(self) -> bool:
         """True if this animation changed visible pixels this frame."""
         return True
 
     def render_rect(self) -> py.Rect | None:
-        """Extra screen area this animation draws to, beyond target.rect.
-
-        Return None when the drawing stays inside the target's own rect.
-        """
+        """Extra screen area this animation draws to, beyond target.rect."""
         return None
-
-
-def _fill_overlay(rect: py.Rect, color: py.Color, alpha: int) -> py.Surface:
-    s = py.Surface((rect.width, rect.height), py.SRCALPHA)
-    s.fill((color.r, color.g, color.b, alpha))
-    return s
 
 
 # ---------------------------------------------------------------------------
@@ -58,36 +72,46 @@ class Fade(Animation):
         a0: float,
         a1: float,
         duration: float,
-        color: ColorSpec = (0, 0, 0),
+        color: ColorSpec = (255, 228, 236),
     ) -> None:
         super().__init__(target)
-        self.a0: float = float(a0)
-        self.a1: float = float(a1)
-        self.duration: float = max(0.001, duration)
+        self.a0: float = max(0.0, min(1.0, float(a0)))
+        self.a1: float = max(0.0, min(1.0, float(a1)))
+        self.duration: float = max(0.001, float(duration))
         self.color: py.Color = resolve_color(color)
         self._t: float = 0.0
+        self._last_alpha: int = -1
 
     def update(self, dt: float) -> bool:
-        self._t += dt
-        return self._t >= self.duration
+        self._t += max(0.0, dt)
+        p: float = min(1.0, self._t / self.duration)
+        a: float = self.a0 + (self.a1 - self.a0) * p
+        curr_alpha = _clamp_channel(int(a * 255))
+        changed = curr_alpha != self._last_alpha
+        self._last_alpha = curr_alpha
+        if changed and hasattr(self.target, "_dirty"):
+            self.target._dirty = True
+        return p >= 1.0
 
     def render(self, screen: py.Surface) -> None:
         p: float = min(1.0, self._t / self.duration)
         a: float = self.a0 + (self.a1 - self.a0) * p
-        if a <= 0.001:
+        alpha_byte = _clamp_channel(int(a * 255))
+        if alpha_byte <= 0:
             return
         r: py.Rect = self.target.rect
         if r.width <= 0 or r.height <= 0:
             return
-        screen.blit(_fill_overlay(r, self.color, int(a * 255)), r.topleft)
+        screen.blit(_fill_overlay(r, self.color, alpha_byte), r.topleft)
+
 
 # ---------------------------------------------------------------------------
-# AlphaFade — one-shot overlay that fades the widget in or out
+# AlphaFade — drives widget alpha smoothly (0..255)
 # ---------------------------------------------------------------------------
 
 
 class AlphaFade(Animation):
-    """True fade: drives widget._alpha, no tint overlay."""
+    """True fade: drives widget alpha without adding a tint overlay."""
 
     def __init__(
         self,
@@ -97,33 +121,41 @@ class AlphaFade(Animation):
         duration: float = 0.3,
     ) -> None:
         super().__init__(target)
-        self.a0 = max(0.0, min(1.0, float(a0)))
-        self.a1 = max(0.0, min(1.0, float(a1)))
-        self.duration = max(0.001, duration)
-        self._t = 0.0
-        self._needs = False
+        self.a0: float = max(0.0, min(1.0, float(a0)))
+        self.a1: float = max(0.0, min(1.0, float(a1)))
+        self.duration: float = max(0.001, float(duration))
+        self._t: float = 0.0
+        self._needs: bool = False
+
+    def _set_target_alpha(self, alpha_val: int) -> None:
+        clamped = _clamp_channel(alpha_val)
+        if hasattr(self.target, "alpha"):
+            self.target.alpha = clamped
+        else:
+            self.target._alpha = clamped
+            self.target._dirty = True
 
     def update(self, dt: float) -> bool:
-        old = getattr(self.target, "_alpha", 255)
-        self._t += dt
-        p = min(1.0, self._t / self.duration)
-        a = self.a0 + (self.a1 - self.a0) * p
-        self.target._alpha = int(a * 255)
-        self.target._dirty = True
-        self._needs = self.target._alpha != old
+        old = getattr(self.target, "alpha", getattr(self.target, "_alpha", 255))
+        self._t += max(0.0, dt)
+        p: float = min(1.0, self._t / self.duration)
+        a: float = self.a0 + (self.a1 - self.a0) * p
+        new_alpha = _clamp_channel(int(round(a * 255)))
+        self._set_target_alpha(new_alpha)
+        self._needs = new_alpha != old
         return p >= 1.0
 
     def finish(self) -> None:
-        # Snap to the exact end value, so the widget lands fully visible or
-        # fully invisible regardless of float rounding.
-        self.target._alpha = int(self.a1 * 255)
-        self.target._dirty = True
+        end_alpha = _clamp_channel(int(round(self.a1 * 255)))
+        self._set_target_alpha(end_alpha)
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Finished at Alpha {end_alpha}")
 
     def needs_redraw(self) -> bool:
         return self._needs
 
+
 # ---------------------------------------------------------------------------
-# HoverHighlight — sticky tint that follows the hover state
+# HoverHighlight — sticky tint that follows hover state
 # ---------------------------------------------------------------------------
 
 
@@ -131,40 +163,46 @@ class HoverHighlight(Animation):
     def __init__(
         self,
         target: Any,
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec | None = None,
         max_alpha: float = 0.35,
         speed: float = 6.0,
     ) -> None:
         super().__init__(target)
-        self.color: py.Color = resolve_color(color)
-        self.max_alpha: float = max_alpha
-        self.speed: float = speed
+        resolved = resolve_color(color) if color is not None else theme_color("Button", "hover_color", (255, 209, 224))
+        self.color: py.Color = resolved
+        self.max_alpha: float = max(0.0, min(1.0, float(max_alpha)))
+        self.speed: float = max(0.0, float(speed))
         self._a: float = 0.0
-        self._needs_redraw: bool = False  # NEW
+        self._needs_redraw: bool = False
 
     def update(self, dt: float) -> bool:
         old: float = self._a
-        target_alpha: float = self.max_alpha if self.target.hovered else 0.0
-        step: float = self.speed * dt * self.max_alpha
+        target_alpha: float = self.max_alpha if getattr(self.target, "hovered", False) else 0.0
+        step: float = self.speed * max(0.0, dt) * self.max_alpha
         if self._a < target_alpha:
             self._a = min(target_alpha, self._a + step)
         elif self._a > target_alpha:
             self._a = max(target_alpha, self._a - step)
-        self._needs_redraw = self._a != old  # NEW
-        return False  # sticky
+        self._needs_redraw = abs(self._a - old) > 1e-4
+        if self._needs_redraw and hasattr(self.target, "_dirty"):
+            self.target._dirty = True
+        return False
 
-    def needs_redraw(self) -> bool:  # NEW
+    def needs_redraw(self) -> bool:
         return self._needs_redraw
 
     def render(self, screen: py.Surface) -> None:
-        if self._a <= 0.001:
+        alpha_byte = _clamp_channel(int(self._a * 255))
+        if alpha_byte <= 0:
             return
         r: py.Rect = self.target.rect
-        screen.blit(_fill_overlay(r, self.color, int(self._a * 255)), r.topleft)
+        if r.width <= 0 or r.height <= 0:
+            return
+        screen.blit(_fill_overlay(r, self.color, alpha_byte), r.topleft)
 
 
 # ---------------------------------------------------------------------------
-# Translate — ease-out lerp to a new position
+# Translate — ease-out cubic lerp to a new position
 # ---------------------------------------------------------------------------
 
 
@@ -178,23 +216,26 @@ class Translate(Animation):
         super().__init__(target)
         self.start: py.Vector2 = py.Vector2(target.rect.topleft)
         self.end: py.Vector2 = py.Vector2(to)
-        self.duration: float = max(0.001, duration)
+        self.duration: float = max(0.001, float(duration))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         p: float = min(1.0, self._t / self.duration)
-        e: float = 1 - (1 - p) ** 3  # ease-out cubic
-        self.target.rect.topleft = (
-            int(self.start.x + (self.end.x - self.start.x) * e),
-            int(self.start.y + (self.end.y - self.start.y) * e),
-        )
-        self.target._dirty = True
+        e: float = 1.0 - ((1.0 - p) ** 3)
+        nx = int(round(self.start.x + (self.end.x - self.start.x) * e))
+        ny = int(round(self.start.y + (self.end.y - self.start.y) * e))
+        if hasattr(self.target, "pos"):
+            self.target.pos = (nx, ny)
+        else:
+            self.target.rect.topleft = (nx, ny)
+            if hasattr(self.target, "_dirty"):
+                self.target._dirty = True
         return p >= 1.0
 
 
 # ---------------------------------------------------------------------------
-# Pulse — one-shot flash
+# Pulse — one-shot flash overlay
 # ---------------------------------------------------------------------------
 
 
@@ -202,30 +243,34 @@ class Pulse(Animation):
     def __init__(
         self,
         target: Any,
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (255, 228, 236),
         duration: float = 0.15,
     ) -> None:
         super().__init__(target)
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
+        self.duration: float = max(0.001, float(duration))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
+        if hasattr(self.target, "_dirty"):
+            self.target._dirty = True
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
-        p: float = self._t / self.duration
-        a: int = int((1.0 - p) * 180)
+        p: float = min(1.0, self._t / self.duration)
+        a: int = _clamp_channel(int((1.0 - p) * 180))
         if a <= 0:
             return
         r: py.Rect = self.target.rect
+        if r.width <= 0 or r.height <= 0:
+            return
         screen.blit(_fill_overlay(r, self.color, a), r.topleft)
 
 
-# --------------------------------------------------------------------------- #
-# Line
-# --------------------------------------------------------------------------- #
+# ---------------------------------------------------------------------------
+# Shape Animations: Line, Rect, Triangle, Circle, PolyLine, Polygon, Point
+# ---------------------------------------------------------------------------
 
 
 class Line(Animation):
@@ -236,7 +281,7 @@ class Line(Animation):
         target: Any,
         start_pos: Coord = (0, 0),
         end_pos: Coord = (0, 0),
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         duration: float = 0.15,
         width: int = 2,
     ) -> None:
@@ -244,12 +289,12 @@ class Line(Animation):
         self.start_pos: py.Vector2 = py.Vector2(start_pos)
         self.end_pos: py.Vector2 = py.Vector2(end_pos)
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
-        self.width: int = width
+        self.duration: float = max(0.001, float(duration))
+        self.width: int = max(1, int(width))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
@@ -269,11 +314,6 @@ class Line(Animation):
         )
 
 
-# --------------------------------------------------------------------------- #
-# Rect
-# --------------------------------------------------------------------------- #
-
-
 class Rect(Animation):
     _bake_on_finish: bool = True
 
@@ -282,7 +322,7 @@ class Rect(Animation):
         target: Any,
         top_left: Coord = (0, 0),
         bottom_right: Coord = (0, 0),
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         duration: float = 0.15,
         width: int = 2,
     ) -> None:
@@ -290,12 +330,12 @@ class Rect(Animation):
         self.top_left: py.Vector2 = py.Vector2(top_left)
         self.bottom_right: py.Vector2 = py.Vector2(bottom_right)
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
-        self.width: int = width
+        self.duration: float = max(0.001, float(duration))
+        self.width: int = max(0, int(width))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
@@ -323,11 +363,6 @@ class Rect(Animation):
         )
 
 
-# --------------------------------------------------------------------------- #
-# Triangle
-# --------------------------------------------------------------------------- #
-
-
 class Triangle(Animation):
     _bake_on_finish: bool = True
 
@@ -337,7 +372,7 @@ class Triangle(Animation):
         pointA: Coord = (0, 0),
         pointB: Coord = (0, 0),
         pointC: Coord = (0, 0),
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         duration: float = 0.15,
         width: int = 2,
     ) -> None:
@@ -346,12 +381,12 @@ class Triangle(Animation):
         self.ptB: py.Vector2 = py.Vector2(pointB)
         self.ptC: py.Vector2 = py.Vector2(pointC)
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
-        self.width: int = width
+        self.duration: float = max(0.001, float(duration))
+        self.width: int = max(1, int(width))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
@@ -384,11 +419,6 @@ class Triangle(Animation):
         )
 
 
-# --------------------------------------------------------------------------- #
-# Circle
-# --------------------------------------------------------------------------- #
-
-
 class Circle(Animation):
     _bake_on_finish: bool = True
 
@@ -397,20 +427,20 @@ class Circle(Animation):
         target: Any,
         center: Coord = (0, 0),
         radius: float = 10,
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         duration: float = 0.15,
         width: int = 2,
     ) -> None:
         super().__init__(target)
         self.center: Coord = center
-        self.radius: float = radius
+        self.radius: float = max(0.0, float(radius))
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
-        self.width: int = width
+        self.duration: float = max(0.001, float(duration))
+        self.width: int = max(0, int(width))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
@@ -424,11 +454,6 @@ class Circle(Animation):
         return py.Rect(cx - r, cy - r, r * 2, r * 2)
 
 
-# --------------------------------------------------------------------------- #
-# PolyLine
-# --------------------------------------------------------------------------- #
-
-
 class PolyLine(Animation):
     _bake_on_finish: bool = True
 
@@ -436,19 +461,19 @@ class PolyLine(Animation):
         self,
         target: Any,
         points: Sequence[Coord],
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         duration: float = 0.3,
         width: int = 2,
     ) -> None:
         super().__init__(target)
         self.points: list[py.Vector2] = [py.Vector2(pt) for pt in points]
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
-        self.width: int = width
+        self.duration: float = max(0.001, float(duration))
+        self.width: int = max(1, int(width))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
@@ -486,11 +511,6 @@ class PolyLine(Animation):
         )
 
 
-# --------------------------------------------------------------------------- #
-# Polygon
-# --------------------------------------------------------------------------- #
-
-
 class Polygon(Animation):
     _bake_on_finish: bool = True
 
@@ -500,15 +520,15 @@ class Polygon(Animation):
         center: tuple[float, float] = (0, 0),
         radius: float = 10,
         sides: int = 5,
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         duration: float = 0.3,
         width: int = 2,
         _points: Sequence[Coord] | None = None,
     ) -> None:
         super().__init__(target)
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
-        self.width: int = width
+        self.duration: float = max(0.001, float(duration))
+        self.width: int = max(1, int(width))
         self._t: float = 0.0
         self.points: list[py.Vector2] = []
 
@@ -516,6 +536,7 @@ class Polygon(Animation):
             self.points = [py.Vector2(p) for p in _points]
         else:
             cx, cy = center
+            sides = max(3, int(sides))
             for i in range(sides):
                 angle: float = (2 * math.pi * i / sides) - (math.pi / 2)
                 x: float = cx + radius * math.cos(angle)
@@ -525,7 +546,7 @@ class Polygon(Animation):
                 self.points.append(py.Vector2(self.points[0]))
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
@@ -563,11 +584,6 @@ class Polygon(Animation):
         )
 
 
-# --------------------------------------------------------------------------- #
-# Point Animation
-# --------------------------------------------------------------------------- #
-
-
 class Point(Animation):
     _bake_on_finish: bool = True
 
@@ -576,25 +592,25 @@ class Point(Animation):
         target: Any,
         center: Coord = (0, 0),
         radius: float = 5,
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         duration: float = 0.2,
     ) -> None:
         super().__init__(target)
         self.center: Coord = center
-        self.target_radius: float = radius
+        self.target_radius: float = max(1.0, float(radius))
         self.color: py.Color = resolve_color(color)
-        self.duration: float = max(0.001, duration)
+        self.duration: float = max(0.001, float(duration))
         self._t: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
         p: float = min(1.0, self._t / self.duration)
         curr_radius: int = max(1, int(self.target_radius * p))
         py.draw.circle(screen, self.color, self.center, curr_radius)
-        py.draw.circle(screen, (40, 90, 180), self.center, curr_radius, width=1)
+        py.draw.circle(screen, (61, 35, 46), self.center, curr_radius, width=1)
 
     def render_rect(self) -> py.Rect | None:
         r = int(self.target_radius) + 4
@@ -603,7 +619,7 @@ class Point(Animation):
 
 
 # ---------------------------------------------------------------------------
-# Math Tex
+# Text & Math Animations: MathTexWrite, TypewriterReveal
 # ---------------------------------------------------------------------------
 
 
@@ -620,24 +636,24 @@ class MathTexWrite(Animation):
         super().__init__(target)
         self.surface: py.Surface = surface
         self.pos: tuple[int, int] = pos
-        self.duration: float = max(0.001, duration)
+        self.duration: float = max(0.001, float(duration))
         self._t: float = 0.0
         self.outline_surface: py.Surface = self._build_outline_surface(surface)
 
     @staticmethod
     def _build_outline_surface(surf: py.Surface) -> py.Surface:
         w, h = surf.get_size()
-        outline_surf = py.Surface((w, h), py.SRCALPHA)
+        outline_surf = py.Surface((max(1, w), max(1, h)), py.SRCALPHA)
         mask: py.mask.Mask = py.mask.from_surface(surf, threshold=60)
 
-        fg_color: tuple[int, int, int, int] = (255, 255, 255, 255)
+        fg_color: tuple[int, int, int, int] = (61, 35, 46, 255)
         for y in range(h):
             for x in range(w):
                 c: py.Color = surf.get_at((x, y))
                 if c.a > 180:
                     fg_color = (c.r, c.g, c.b, 255)
                     break
-            if fg_color != (255, 255, 255, 255):
+            if fg_color != (61, 35, 46, 255):
                 break
 
         for component in mask.connected_components():
@@ -648,7 +664,7 @@ class MathTexWrite(Animation):
         return outline_surf
 
     def update(self, dt: float) -> bool:
-        self._t += dt
+        self._t += max(0.0, dt)
         return self._t >= self.duration
 
     def render(self, screen: py.Surface) -> None:
@@ -656,18 +672,18 @@ class MathTexWrite(Animation):
         w, h = self.surface.get_size()
 
         stroke_p: float = min(1.0, p / 0.75)
-        ease_stroke: float = 1 - (1 - stroke_p) ** 2
+        ease_stroke: float = 1.0 - ((1.0 - stroke_p) ** 2)
         reveal_w: int = int(w * ease_stroke)
 
         if reveal_w > 0:
-            outline_alpha: int = int(255 * (1.0 - max(0.0, (p - 0.5) / 0.5) * 0.6))
+            outline_alpha: int = _clamp_channel(int(255 * (1.0 - max(0.0, (p - 0.5) / 0.5) * 0.6)))
             temp_outline: py.Surface = self.outline_surface.copy()
             temp_outline.set_alpha(outline_alpha)
             screen.blit(temp_outline, self.pos, area=py.Rect(0, 0, reveal_w, h))
 
         if p > 0.45:
             fill_p: float = min(1.0, (p - 0.45) / 0.55)
-            fill_alpha: int = int(255 * (fill_p**2))
+            fill_alpha: int = _clamp_channel(int(255 * (fill_p ** 2)))
             temp_fill: py.Surface = self.surface.copy()
             temp_fill.set_alpha(fill_alpha)
             screen.blit(temp_fill, self.pos, area=py.Rect(0, 0, reveal_w, h))
@@ -685,7 +701,7 @@ class TypewriterReveal(Animation):
         target: Any,
         full_text: str,
         pos: tuple[int, int],
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (61, 35, 46),
         size: int = 20,
         font_name: str = "Arial",
         speed: float = 0.03,
@@ -695,10 +711,10 @@ class TypewriterReveal(Animation):
         self.full_text: str = str(full_text)
         self.pos: tuple[int, int] = pos
         self.color: py.Color = resolve_color(color)
-        self.size: int = int(size)
+        self.size: int = max(1, int(size))
         self.font_name: str = font_name
-        self.speed: float = max(0.005, speed)
-        self.center: bool = center
+        self.speed: float = max(0.005, float(speed))
+        self.center: bool = bool(center)
 
         self._timer: float = 0.0
         self._char_index: int = 0
@@ -708,7 +724,7 @@ class TypewriterReveal(Animation):
     def update(self, dt: float) -> bool:
         if not self.full_text:
             return True
-        self._timer += dt
+        self._timer += max(0.0, dt)
         while self._timer >= self.speed and self._char_index < len(self.full_text):
             self._timer -= self.speed
             self._char_index += 1
@@ -739,8 +755,6 @@ class TypewriterReveal(Animation):
             screen.blit(self._cached_surf, r.topleft)
 
     def render_rect(self) -> py.Rect | None:
-        # While typing, only the partial text is drawn. Once finished, the
-        # full text is what we already baked, so report the final size.
         if not self.full_text:
             return None
         if self._cached_surf is not None:
@@ -754,6 +768,11 @@ class TypewriterReveal(Animation):
         else:
             r.topleft = self.pos
         return r
+
+
+# ---------------------------------------------------------------------------
+# Motion & Color Animations: Orbit, ChangeColor, ColorLift, ContinuousSpin
+# ---------------------------------------------------------------------------
 
 
 class Orbit(Animation):
@@ -772,7 +791,7 @@ class Orbit(Animation):
         self.angle: float = float(initial_angle)
 
     def update(self, dt: float) -> bool:
-        self.angle += self.speed * dt
+        self.angle += self.speed * max(0.0, dt)
         self.angle %= 2 * math.pi
 
         cx, cy = self.center
@@ -783,19 +802,13 @@ class Orbit(Animation):
             self.target.rect.center = (int(target_x), int(target_y))
             if hasattr(self.target, "bake"):
                 self.target.bake()
-            self.target._dirty = True
+            if hasattr(self.target, "_dirty"):
+                self.target._dirty = True
 
         return False
 
     def render_rect(self) -> py.Rect | None:
-        # Widget itself moves; nothing extra to draw. _last_drawn_rect on
-        # the widget handles the old position ghost.
         return None
-
-
-# ---------------------------------------------------------------------------
-# ChangeColor — smoothly lerps a color attribute from start to end color
-# ---------------------------------------------------------------------------
 
 
 class ChangeColor(Animation):
@@ -810,34 +823,38 @@ class ChangeColor(Animation):
         super().__init__(target)
         self.obj: str = obj
         self.end_color: py.Color = resolve_color(end_color)
-        self.duration: float = max(0.001, duration)
+        self.duration: float = max(0.001, float(duration))
         self._t: float = 0.0
         self._changed: bool = False
 
         if start_color is not None:
             self.start_color: py.Color = resolve_color(start_color)
         else:
-            current_val: Any = getattr(target, obj, (255, 255, 255))
+            current_val: Any = getattr(target, obj, (255, 228, 236))
             if current_val is None:
-                current_val = (255, 255, 255)
-            self.start_color = py.Color(current_val[:3])
+                current_val = (255, 228, 236)
+            self.start_color = resolve_color(current_val)
 
     def update(self, dt: float) -> bool:
-        old_t = self._t
-        self._t += dt
+        self._t += max(0.0, dt)
         p: float = min(1.0, self._t / self.duration)
 
-        r: int = int(self.start_color.r + (self.end_color.r - self.start_color.r) * p)
-        g: int = int(self.start_color.g + (self.end_color.g - self.start_color.g) * p)
-        b: int = int(self.start_color.b + (self.end_color.b - self.start_color.b) * p)
+        r: int = _clamp_channel(int(round(self.start_color.r + (self.end_color.r - self.start_color.r) * p)))
+        g: int = _clamp_channel(int(round(self.start_color.g + (self.end_color.g - self.start_color.g) * p)))
+        b: int = _clamp_channel(int(round(self.start_color.b + (self.end_color.b - self.start_color.b) * p)))
 
         new_color: tuple[int, int, int] = (r, g, b)
         current = getattr(self.target, self.obj, None)
-        self._changed = current != new_color
+        current_rgb = tuple(current)[:3] if isinstance(current, (tuple, list, py.Color)) else current
+        changed = current_rgb != new_color
+        self._changed = changed
 
-        setattr(self.target, self.obj, new_color)
-        if hasattr(self.target, "bake"):
-            self.target.bake()
+        if changed:
+            setattr(self.target, self.obj, new_color)
+            if hasattr(self.target, "bake"):
+                self.target.bake()
+            if hasattr(self.target, "_dirty"):
+                self.target._dirty = True
 
         return self._t >= self.duration
 
@@ -845,30 +862,27 @@ class ChangeColor(Animation):
         return self._changed or self._t >= self.duration
 
 
-# ---------------------------------------------------------------------------
-# ColorLift — sticky color shift that smoothly lifts/blends toward a target color
-# ---------------------------------------------------------------------------
-
-
 class ColorLift(Animation):
     def __init__(
         self,
         target: Any,
         obj: str,
-        lift_color: ColorSpec,
+        lift_color: ColorSpec | None = None,
         speed: float = 6.0,
         active_check: Callable[[Any], bool] | None = None,
     ) -> None:
         super().__init__(target)
         self.obj: str = obj
-        self.lift_color: py.Color = resolve_color(lift_color)
-        self.speed: float = speed
+        self.lift_color: py.Color = (
+            resolve_color(lift_color)
+            if lift_color is not None
+            else theme_color("Button", "hover_color", (255, 179, 203))
+        )
+        self.speed: float = max(0.0, float(speed))
         self.active_check: Callable[[Any], bool] | None = active_check
 
-        current_val: Any = getattr(target, obj, (255, 255, 255))
-        self.base_color: py.Color = py.Color(
-            current_val[:3] if current_val else (255, 255, 255)
-        )
+        current_val: Any = getattr(target, obj, (255, 228, 236))
+        self.base_color: py.Color = resolve_color(current_val if current_val is not None else (255, 228, 236))
         self._current_factor: float = 0.0
         self._needs_redraw: bool = False
 
@@ -880,33 +894,26 @@ class ColorLift(Animation):
     def update(self, dt: float) -> bool:
         old_factor = self._current_factor
         target_factor: float = 1.0 if self._is_active() else 0.0
-        step: float = self.speed * dt
+        step: float = self.speed * max(0.0, dt)
 
         if self._current_factor < target_factor:
             self._current_factor = min(target_factor, self._current_factor + step)
         elif self._current_factor > target_factor:
             self._current_factor = max(target_factor, self._current_factor - step)
 
-        if self._current_factor == old_factor:
+        if abs(self._current_factor - old_factor) <= 1e-4:
             self._needs_redraw = False
             return False
 
-        r: int = int(
-            self.base_color.r
-            + (self.lift_color.r - self.base_color.r) * self._current_factor
-        )
-        g: int = int(
-            self.base_color.g
-            + (self.lift_color.g - self.base_color.g) * self._current_factor
-        )
-        b: int = int(
-            self.base_color.b
-            + (self.lift_color.b - self.base_color.b) * self._current_factor
-        )
+        r: int = _clamp_channel(int(round(self.base_color.r + (self.lift_color.r - self.base_color.r) * self._current_factor)))
+        g: int = _clamp_channel(int(round(self.base_color.g + (self.lift_color.g - self.base_color.g) * self._current_factor)))
+        b: int = _clamp_channel(int(round(self.base_color.b + (self.lift_color.b - self.base_color.b) * self._current_factor)))
 
         setattr(self.target, self.obj, (r, g, b))
         if hasattr(self.target, "bake"):
             self.target.bake()
+        if hasattr(self.target, "_dirty"):
+            self.target._dirty = True
 
         self._needs_redraw = True
         return False
@@ -915,32 +922,29 @@ class ColorLift(Animation):
         return self._needs_redraw
 
 
-# ---------------------------------------------------------------------------
-# ContinuousSpin
-# ---------------------------------------------------------------------------
-
-
 class ContinuousSpin(Animation):
     def __init__(
         self,
         target: Any,
         center: Coord = (0, 0),
         radius: float = 20,
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec = (251, 111, 146),
         speed: float = 2.0,
         width: int = 2,
     ) -> None:
         super().__init__(target)
         self.center_offset: py.Vector2 = py.Vector2(center)
-        self.radius: float = radius
+        self.radius: float = max(0.0, float(radius))
         self.color: py.Color = resolve_color(color)
-        self.speed: float = speed
-        self.width: int = width
+        self.speed: float = float(speed)
+        self.width: int = max(1, int(width))
         self.angle: float = 0.0
 
     def update(self, dt: float) -> bool:
-        self.angle += self.speed * dt
+        self.angle += self.speed * max(0.0, dt)
         self.angle %= 2 * math.pi
+        if hasattr(self.target, "_dirty"):
+            self.target._dirty = True
         return False
 
     def render(self, screen: py.Surface) -> None:
@@ -975,64 +979,76 @@ class ContinuousSpin(Animation):
 
 class Animator:
     def __init__(self, target: Any) -> None:
+        log_created(Animator, targeted=target)
         self.target: Any = target
         self._active: list[Animation] = []
 
-    def fade_in(self, duration: float = 0.2, color: ColorSpec = (0, 0, 0)) -> None:
-        """True alpha fade-in: widget goes invisible → visible."""
+    def fade_in(self, duration: float = 0.2) -> None:
+        """True alpha fade-in: widget goes invisible -> visible."""
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Fade in Animaiton activated for {duration}")
         self._active.append(AlphaFade(self.target, 0.0, 1.0, duration))
 
-    def fade_out(self, duration: float = 0.2, color: ColorSpec = (0, 0, 0)) -> None:
-        """True alpha fade-out: widget goes visible → invisible."""
+    def fade_out(self, duration: float = 0.2, color: ColorSpec = (255, 228, 236)) -> None:
+        """True alpha fade-out: widget goes visible -> invisible."""
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Fade out Animaiton activated for {duration}")
         self._active.append(AlphaFade(self.target, 1.0, 0.0, duration))
 
-    def fade_tint_in(self, duration: float = 0.2, color: ColorSpec = (0, 0, 0)) -> None:
+    def fade_tint_in(self, duration: float = 0.2, color: ColorSpec = (255, 228, 236)) -> None:
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Fade in tint Animaiton activated for {duration} with tint {color}")
         self._active.append(Fade(self.target, 1.0, 0.0, duration, color))
 
-    def fade_tint_out(self, duration: float = 0.2, color: ColorSpec = (0, 0, 0)) -> None:
+    def fade_tint_out(self, duration: float = 0.2, color: ColorSpec = (255, 228, 236)) -> None:
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Fade out tint Animaiton activated for {duration} with tint {color}")
         self._active.append(Fade(self.target, 0.0, 1.0, duration, color))
 
     def flash(
-        self, duration: float = 0.15, color: ColorSpec = (255, 255, 255)
+        self, duration: float = 0.15, color: ColorSpec = (255, 228, 236)
     ) -> None:
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Flash Animaiton activated for {duration} with flash color {color}")
         self._active.append(Pulse(self.target, color, duration))
 
-    def move_to(self, to: tuple[int, int], duration: float = 0.3) -> None:
-        self._active.append(Translate(self.target, to, duration))
+    def move_to(self, to: PosSpec, duration: float = 0.3) -> None:
+        resolved_pos = resolve_pos(to)
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Move to Animaiton activated for {duration} with end position {resolved_pos}")
+        self._active.append(Translate(self.target, resolved_pos, duration))
 
     def highlight_on_hover(
         self,
-        color: ColorSpec = (255, 255, 255),
+        color: ColorSpec | None = None,
         max_alpha: float = 0.35,
         speed: float = 6.0,
     ) -> None:
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Highlight (on hover) Animaiton activated with highligh color {color} max highligh alpha {max_alpha} and speed {speed}")
         self._active = [
             a for a in self._active if not isinstance(a, HoverHighlight)
         ]
         self._active.append(HoverHighlight(self.target, color, max_alpha, speed))
 
     def stop_hover_highlight(self) -> None:
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Stoped Highligh (on hover) Animation")
         self._active = [
             a for a in self._active if not isinstance(a, HoverHighlight)
         ]
 
     def clear(self) -> None:
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Cleared all Animaitons")
         self._active.clear()
 
     def change_color(
         self, obj: str, end_color: ColorSpec, duration: float = 0.3
     ) -> None:
-        resolved = resolve_color(end_color)
-        if not any(x > 255 for x in (resolved.r, resolved.g, resolved.b)):
-            self._active.append(ChangeColor(self.target, obj, end_color, duration))
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Color Change Animaiton activated for {duration} with end color {end_color}")
+        self._active.append(ChangeColor(self.target, obj, end_color, duration))
 
     def add(self, animation: Animation) -> Animation:
+        log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Added {type(animation).__name__} Animaiton")
         self._active.append(animation)
         return animation
 
     def remove(self, animation: Animation) -> None:
         try:
             self._active.remove(animation)
+            log.debug(f"[Aniamtion] ({_target_uid(self.target)})   Removed {type(animation).__name__} Animaiton")
         except ValueError:
             pass
 
@@ -1045,14 +1061,13 @@ class Animator:
             finished = a.update(dt)
             if finished:
                 a.finish()
-                # Must redraw once more so the baked / removed overlay shows.
                 dirty = True
             else:
                 alive.append(a)
                 if a.needs_redraw():
                     dirty = True
         self._active = alive
-        if dirty:
+        if dirty and hasattr(self.target, "_dirty"):
             self.target._dirty = True
 
     def render(self, screen: py.Surface) -> None:

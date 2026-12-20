@@ -4,12 +4,13 @@ from threading import Thread
 
 import pygame as py
 
-from spg.logger import dev
+from spg.logger import log, log_created
 from spg.core.interwidgets import InterWidgets
 
 
 class Event(InterWidgets):
     def __init__(self, uid: str = "event"):
+        log_created(Event)
         self.uid = uid
         super().__init__(uid)
 
@@ -40,5 +41,5 @@ class Event(InterWidgets):
             try:
                 callback()
             except Exception as e:
-                dev.error("Event.after callback failed: %s", e)
+                log.warning(f"[Event]    FAILED TO EXECUTE {callback}")
         Thread(target=_run, daemon=True).start()

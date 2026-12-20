@@ -5,7 +5,7 @@ from typing import Any
 
 import pygame as py
 
-from spg.logger import dev
+from spg.logger import log
 from spg.widgets.label import Label
 from spg.widgettypes import ColorSpec, PosSpec, SizeSpec, W
 
@@ -15,22 +15,18 @@ class Button(Label):
 
     def __init__(
         self,
-        uid: str,
-        text: str = "",
-        function: Callable[[], Any] | None = None,
-        size: SizeSpec = (120, 40),
-        pos: PosSpec = (0, 0),
+        uid: str = "button",
+        text: str = "Click Me",
+        callback: Callable[[], Any] | None = None,
+        size: SizeSpec = (120, 50),
+        pos: PosSpec = (100, 100),
         **kwargs: Any,
     ) -> None:
         self.uid: str = uid
         super().__init__(uid, text=text, size=size, pos=pos, **kwargs)
 
-        self.callback: Callable[[], Any] | None = function
-        if function is not None and not callable(function):
-            dev.warning(
-                "Button uid=%r given non-callable callback %r", uid, function
-            )
-            self.callback = None
+        self.callback: Callable[[], Any] | None = callback
+        self._pressed: bool = False
 
         # Initialize highlighting attributes so they exist before .highlight() is called
         self.highlighting: bool = False
@@ -43,25 +39,17 @@ class Button(Label):
 
         if event.type == py.MOUSEBUTTONDOWN and event.button == 1:
             if self.rect.collidepoint(event.pos):
+                self._pressed = True
                 if self.highlighting and self.highlighting_color is not None:
                     self._default_bg_color = self.bg_color
                     self.bg_color = self.highlighting_color
 
                 if self.callback is not None:
-                    dev.debug("Button uid=%r fired", self.uid)
+                    log.debug(f"[Button] ({self.uid})   Pressed")
                     self.callback()
 
         elif event.type == py.MOUSEBUTTONUP and event.button == 1:
-            if self.highlighting:
-                self.bg_color = self._default_bg_color
-
-    def on_click(self, fn: Callable[[], Any]) -> Button:
-        """Chainable alternative to the function arg."""
-        self.callback = fn
-        return self
-
-    def highlight(self, color: ColorSpec) -> Button:
-        """Enables click-highlighting and returns self for method chaining."""
-        self.highlighting_color = color
-        self.highlighting = True
-        return self
+            if self._pressed:
+                self._pressed = False
+                if self.highlighting and self.bg_color != self._default_bg_color:
+                    self.bg_color = self._default_bg_color

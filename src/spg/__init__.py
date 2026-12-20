@@ -1,4 +1,4 @@
-from spg.logger import log, dev, enable_debug, disable_debug
+from spg.logger import log, log_created, enable_debug, disable_debug
 from spg.context import ctx
 from spg.widgettypes import W, resolve_pos, resolve_size
 from spg.core.renderable import Renderable
@@ -6,7 +6,7 @@ from spg.core.animation import (
     Animator, Animation, Fade, HoverHighlight, Translate, Pulse,
     Line, Rect, Triangle, Circle, PolyLine, Polygon,
 )
-from spg.state import StateMachine
+from spg.widgets.state import StateMachine
 
 from spg.widgets.window import Window
 from spg.widgets.label import Label
@@ -33,8 +33,8 @@ from spg.shapes import ShapeCircle, ShapeLine, ShapePolygon, ShapePoint
 from spg.core.animation import Point
 
 from spg.app import App
-from spg.chatbot import ChatBot
-from spg.format import Format
+from spg.widgets.chatbot import ChatBot
+from spg.widgets.format import Format
 from spg.cfr import CFR, ti
 
 from spg.helpers import exists, drawn, build_chain_from_file
@@ -47,10 +47,10 @@ __all__ = [
     "Fade", "HoverHighlight", "Translate", "Pulse", 
     "Line", "Rect", "Triangle", "Circle", "PolyLine", "Polygon", "Point",
     "ShapeCircle", "ShapeLine", "ShapePolygon", "ShapePoint",
-    "W", "WidgetTypes", "ctx", "log", "dev",
+    "W", "WidgetTypes", "ctx", "log", "log_created",
     "enable_debug", "disable_debug",
     "resolve_pos", "resolve_size",
-    "Window", "Label", "Button", "Image", "Image", "TextBox", "Bar",
+    "Window", "Label", "Button", "Image", "TextBox", "Bar",
     "HBox", "VBox", "Canvas", "YAML", "Event",
     "Sidebar", "StatusHUD", "SearchBar", "BarGraph",
     "Request", "Server",
