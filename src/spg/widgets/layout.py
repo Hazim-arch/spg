@@ -112,8 +112,9 @@ class HBox(_Box):
             c.rect.y = y
             if hasattr(c, "_dirty"):
                 c._dirty = True
-            if hasattr(c, "reposition") and callable(c.reposition):
-                c.reposition()
+            if isinstance(c, _Box):
+                if hasattr(c, "reposition") and callable(c.reposition):
+                    c.reposition()
             step = c.rect.width + self.spacing
             x += step
             total_width += step

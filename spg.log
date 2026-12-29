@@ -1,4 +1,4 @@
-2026-12-19 23:03:31,455 [INFO] logger.py:93  [Logger]   Created Theme with properties: {uid='theme', active='cherry blossom', themes=['cherry blossom', 'midnight', 'matcha', 'ocean', 'sunset'], animations=True}
-2026-12-19 23:03:33,757 [INFO] logger.py:93  [Logger]   Created App with properties: {title='SPG', size=(1920, 1080), debug=False}
-2026-12-19 23:03:34,584 [INFO] logger.py:93  [Logger]   Created Animator with properties: {targeted=<spg.widgets.window.Window object at 0x7ff397605490>}
-2026-12-19 23:03:34,584 [INFO] logger.py:93  [Logger]   Created Window with properties: {uid='window', title='SPG', size=(1920, 1080), bg=(255, 228, 236, 255)}
+2026-12-28 14:59:53,673 [INFO] logger.py:105  [Logger]   Created Theme with properties: {uid='theme', active='cherry blossom', themes=['cherry blossom', 'midnight', 'matcha', 'ocean', 'sunset'], animations=True}
+2026-12-28 14:59:55,100 [INFO] logger.py:105  [Logger]   Created App with properties: {title='Window Example', size=(800, 600), debug=False}
+2026-12-28 14:59:56,361 [INFO] logger.py:105  [Logger]   Created Animator with properties: {targeted=<spg.widgets.window.Window object at 0x7fd6c73db440>}
+2026-12-28 14:59:56,362 [INFO] logger.py:105  [Logger]   Created Window with properties: {uid='window', title='Window Example', size=(800, 600), bg=(255, 228, 236, 255)}

@@ -6,7 +6,7 @@ from typing import Any, Self, cast, TYPE_CHECKING
 import numpy as np
 import pygame as py
 
-from spg.cfr import CFR, ti
+from spg.HardewareAccelration import HardewareAccelration, ti
 from spg.context import ctx
 from spg.core.renderable import Renderable
 from spg.logger import log, log_created
@@ -34,7 +34,7 @@ else:
     TiFloat = ti.f32
 
 
-@CFR
+@HardewareAccelration
 def _bilinear_gradient_kernel(
     out: U8Image3D,
     c00: F32Vec4,
@@ -58,7 +58,7 @@ def _bilinear_gradient_kernel(
             out[y, x, c] = ti.cast(ti.min(255.0, ti.max(0.0, color[c])), ti.u8)
 
 
-@CFR
+@HardewareAccelration
 def _blur_h_kernel(
     src: U8Image3D,
     dst: U8Image3D,
@@ -82,7 +82,7 @@ def _blur_h_kernel(
         dst[y, x, 2] = ti.cast(b_sum // count, ti.u8)
 
 
-@CFR
+@HardewareAccelration
 def _blur_v_kernel(
     src: U8Image3D,
     dst: U8Image3D,

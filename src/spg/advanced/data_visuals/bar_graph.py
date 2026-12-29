@@ -11,7 +11,6 @@ from spg.widgettypes import (
     SizeSpec,
     PosSpec,
     ColorSpec,
-    resolve_theme_color
 )
 from spg.logger import log_created, log
 from spg.context import ctx
@@ -53,16 +52,16 @@ class BarGraph(Renderable):
 
         self._bg_from_theme = bg_color is None
         if bg_color == None:
-            self.bg_color = resolve_theme_color("BarGraph", (242, 184, 200))
+            self.bg_color = ctx.theme.get_active_color("BarGraph", fallback=(242, 184, 200))
         else:
             self.bg_color = resolve_color(bg_color)
 
         self._grid_from_theme = grid_color is None
-        self.grid_color = resolve_theme_color("BarGraph", (242, 184, 200), "grid_color") if grid_color is None else grid_color
+        self.grid_color = ctx.theme.get_active_color("BarGraph", "grid_color", (242, 184, 200)) if grid_color is None else grid_color
         self._text_from_theme = text_color is None
-        self.text_color = resolve_theme_color("BarGraph", (242, 184, 200), "text_color") if text_color is None else text_color
+        self.text_color = ctx.theme.get_active_color("BarGraph", "text_color", (242, 184, 200)) if text_color is None else text_color
         self._border_from_theme = border_color is not None
-        self.border_color = resolve_theme_color("BarGraph", (242, 184, 200), "border_color") if border_color is not None else None
+        self.border_color = ctx.theme.get_active_color("BarGraph", "border_color", (242, 184, 200)) if border_color is not None else None
         self.border_width = max(0, int(border_width))
         self.border_radius = max(0, int(border_radius))
         self.bar_radius = max(0, int(bar_radius))
@@ -117,7 +116,7 @@ class BarGraph(Renderable):
         log.debug(f"[BarGraph] ({self.uid})    Added label {str} with value {value} in the color {color} at the {placement}")
         self.bars[str(label)] = {
             "value": float(value),
-            "color": resolve_color(color) if color is not None else resolve_theme_color("BarGraph", (244, 151, 178), "bar_color"),
+            "color": resolve_color(color) if color is not None else ctx.theme.get_active_color("BarGraph", "bar_color", (244, 151, 178)),
             "placement": placement,
         }
         self._mark_dirty()
@@ -131,11 +130,11 @@ class BarGraph(Renderable):
                 self.add(
                     k,
                     v.get("value", 0.0),
-                    v.get("color", resolve_theme_color("BarGraph", (244, 151, 178), "bar_color")),
+                    v.get("color", ctx.theme.get_active_color("BarGraph", "bar_color", (244, 151, 178))),
                     v.get("placement", "bottom"),
                 )
             else:
-                self.add(k, v, resolve_theme_color("BarGraph", (244, 151, 178), "bar_color"), "bottom")
+                self.add(k, v, ctx.theme.get_active_color("BarGraph", "bar_color", (244, 151, 178)), "bottom")
         self._mark_dirty()
 
     def clear_data(self) -> None:
@@ -283,14 +282,14 @@ class BarGraph(Renderable):
         if active is not None and active != self.current_active:
             self.current_active = active
             if self._bg_from_theme:
-                self.bg_color = resolve_theme_color("BarGraph", (242, 184, 200))
+                self.bg_color = ctx.theme.get_active_color("BarGraph", fallback=(242, 184, 200))
             if self._grid_from_theme:
-                self.grid_color = resolve_theme_color("BarGraph", (242, 184, 200), "grid_color")
+                self.grid_color = ctx.theme.get_active_color("BarGraph", "grid_color", (242, 184, 200))
             if self._text_from_theme:
-                self.text_color = resolve_theme_color("BarGraph", (242, 184, 200), "text_color")
+                self.text_color = ctx.theme.get_active_color("BarGraph", "text_color", (242, 184, 200))
             if self._border_from_theme:
-                self.border_color = resolve_theme_color("BarGraph", (242, 184, 200), "border_color")
+                self.border_color = ctx.theme.get_active_color("BarGraph", "border_color", (242, 184, 200))
             for bar in self.bars.values():
                 if bar.get("from_theme"):
-                    bar["color"] = resolve_theme_color("BarGraph", (244, 151, 178), "bar_color")
+                    bar["color"] = ctx.theme.get_active_color("BarGraph", "bar_color", (244, 151, 178))
             self._mark_dirty()

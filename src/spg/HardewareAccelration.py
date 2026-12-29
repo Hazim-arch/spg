@@ -5,7 +5,7 @@ from taichi.lang.kernel_impl import _kernel_impl
 
 _INITIALIZED = False
 
-def init_cfr(gpu: bool = True) -> None:
+def init_HardewareAccelration(gpu: bool = True) -> None:
     global _INITIALIZED
     if not _INITIALIZED:
         try:
@@ -14,9 +14,9 @@ def init_cfr(gpu: bool = True) -> None:
             ti.init(arch=ti.cpu)
         _INITIALIZED = True
 
-def CFR(fn):
+def HardewareAccelration(fn):
     """C Fast Rendering / Compute decorator powered by Taichi."""
-    init_cfr()
+    init_HardewareAccelration()
     try:
         resolved = typing.get_type_hints(fn, globalns=fn.__globals__, localns=fn.__globals__)
         if resolved.get("return") is None:
@@ -33,7 +33,7 @@ def CFR(fn):
     return _kernel_impl(fn, level_of_class_stackframe=3)
 
 
-def cfr_func(fn):
+def get_HardewareAccelration_func(fn):
     """Helper function decorator callable from inside @CFR kernels."""
-    init_cfr()
+    init_HardewareAccelration()
     return ti.func(fn)

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Optional, Any
 if TYPE_CHECKING:
     import pygame as py
     from spg.app import App
+    from spg.widgets.theme import Theme
 
 
 class _Context:
@@ -24,7 +25,7 @@ class _Context:
         return self._app
 
     @property
-    def theme(self) -> Any:
+    def theme(self) -> "Theme":
         if self._app is not None:
             return self._app.theme
         if self._theme is None:

@@ -22,7 +22,7 @@ from spg.widgettypes import ColorSpec, PosSpec, SizeSpec, W, resolve_color, reso
 
 class Canvas(Renderable):
     widget_type: W = W.CANVAS
-    DEFAULT_COLOR = ctx.theme.color("Canvas", theme_name=ctx.theme.active)
+    DEFAULT_COLOR = ctx.theme.get_active_color("Canvas")
     _font_cache: dict[tuple[str, int], py.font.Font] = {}
 
     def __init__(

@@ -5,7 +5,8 @@ from typing import Any, Callable, Sequence
 
 import pygame as py
 from spg.logger import log, log_created
-from spg.widgettypes import ColorSpec, PosSpec, resolve_color, resolve_pos, theme_color
+from spg.widgettypes import ColorSpec, PosSpec, resolve_color, resolve_pos
+from spg.context import ctx
 
 Coord = tuple[float, float] | py.Vector2
 
@@ -168,7 +169,7 @@ class HoverHighlight(Animation):
         speed: float = 6.0,
     ) -> None:
         super().__init__(target)
-        resolved = resolve_color(color) if color is not None else theme_color("Button", "hover_color", (255, 209, 224))
+        resolved = resolve_color(color) if color is not None else ctx.theme.get_active_color("Button", "hover_color", (255, 209, 224))
         self.color: py.Color = resolved
         self.max_alpha: float = max(0.0, min(1.0, float(max_alpha)))
         self.speed: float = max(0.0, float(speed))
@@ -876,7 +877,7 @@ class ColorLift(Animation):
         self.lift_color: py.Color = (
             resolve_color(lift_color)
             if lift_color is not None
-            else theme_color("Button", "hover_color", (255, 179, 203))
+            else ctx.theme.get_active_color("Button", "hover_color", (255, 179, 203))
         )
         self.speed: float = max(0.0, float(speed))
         self.active_check: Callable[[Any], bool] | None = active_check

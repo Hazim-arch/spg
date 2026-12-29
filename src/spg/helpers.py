@@ -8,6 +8,7 @@ from spg.widgets.chatbot import ChatBot, GoogleProvider, OllamaProvider, OpenRou
 from spg.context import ctx
 from spg.core.renderable import Renderable
 from spg.logger import log
+from spg.app import App
 
 
 def _resolve_uid(widget: str | Renderable) -> str | None:
@@ -96,7 +97,7 @@ def build_chain_from_file(path: str = ".API.txt", system_prompt: str = "") -> Ch
     return ChatBot(providers, system_prompt)
 
 
-def run(SPG_app: type[Any]) -> None:
+def run(SPG_app: App | type[Any]) -> None:
     """Instantiate and run an SPG application class."""
-    app = SPG_app()
+    app = SPG_app
     app.run()

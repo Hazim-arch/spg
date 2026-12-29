@@ -31,7 +31,7 @@ class Window:
         self._clock: py.time.Clock = py.time.Clock()
 
         if bg is None:
-            self._bg: py.Color = ctx.theme.color("Window", "bg_color", fallback=ctx.theme.color("_base", "bg_color"))
+            self._bg: py.Color = ctx.theme.get_active_color("Window", "bg_color", fallback=ctx.theme.get_active_color("_base", "bg_color"))
         else:
             self._bg = resolve_color(bg)
 
@@ -46,13 +46,25 @@ class Window:
     def size(self) -> tuple[int, int]:
         return self._screen.get_size()
 
+    @size.setter
+    def size(self, value: SizeSpec):
+        py.display.set_mode(resolve_size(value))
+
     @property
     def width(self) -> int:
         return self._screen.get_width()
 
+    @width.setter
+    def width(self, value: int):
+        py.display.set_mode((value, self.height))
+
     @property
     def height(self) -> int:
         return self._screen.get_height()
+
+    @height.setter
+    def height(self, value: int):
+        py.display.set_mode((self.width, value))
 
     @property
     def screen(self) -> py.Surface:

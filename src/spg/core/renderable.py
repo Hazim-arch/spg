@@ -6,7 +6,7 @@ import pygame as py
 from spg.core.animation import Animator
 from spg.logger import log, log_created
 from spg.context import ctx
-from spg.widgettypes import ColorSpec, PosSpec, SizeSpec, resolve_color, resolve_pos, resolve_size, theme_color
+from spg.widgettypes import ColorSpec, PosSpec, SizeSpec, resolve_color, resolve_pos
 
 
 _MASK_CACHE: dict[tuple[int, int, int, int], py.Surface] = {}

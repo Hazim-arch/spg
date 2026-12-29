@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simplified-pygame"
-version = "0.1.1"
+version = "0.1.2"
 authors = [{ name = "Hazim", email = "sirdevhazim4@google.com" }]
 description = "A tiny widget framework on top of pygame."
 readme = "README.md"

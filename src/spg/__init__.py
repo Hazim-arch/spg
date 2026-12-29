@@ -1,4 +1,4 @@
-from spg.logger import log, log_created, enable_debug, disable_debug
+from spg.logger import log, log_created, set_debug, set_warning, set_logging
 from spg.context import ctx
 from spg.widgettypes import W, resolve_pos, resolve_size
 from spg.core.renderable import Renderable
@@ -35,7 +35,7 @@ from spg.core.animation import Point
 from spg.app import App
 from spg.widgets.chatbot import ChatBot
 from spg.widgets.format import Format
-from spg.cfr import CFR, ti
+from spg.HardewareAccelration import HardewareAccelration, ti
 
 from spg.helpers import exists, drawn, build_chain_from_file
 
@@ -48,12 +48,12 @@ __all__ = [
     "Line", "Rect", "Triangle", "Circle", "PolyLine", "Polygon", "Point",
     "ShapeCircle", "ShapeLine", "ShapePolygon", "ShapePoint",
     "W", "WidgetTypes", "ctx", "log", "log_created",
-    "enable_debug", "disable_debug",
+    "set_debug", "set_warning", "set_logging",
     "resolve_pos", "resolve_size",
     "Window", "Label", "Button", "Image", "TextBox", "Bar",
     "HBox", "VBox", "Canvas", "YAML", "Event",
     "Sidebar", "StatusHUD", "SearchBar", "BarGraph",
     "Request", "Server",
-    "FileDrop", "CFR", "ti",
+    "FileDrop", "HardewareAccelration", "ti",
     "exists", "drawn", "build_chain_from_file",
 ]

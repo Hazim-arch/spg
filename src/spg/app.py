@@ -8,10 +8,11 @@ import pygame as py
 from spg.context import ctx
 from spg.core.interwidgets import InterWidgets
 from spg.core.renderable import Renderable
-from spg.logger import enable_debug, log, log_created, set_logging
+from spg.logger import set_debug, log, log_created, set_logging
 from spg.widgettypes import SizeSpec
 from spg.widgets.theme import Theme
 from spg.widgets.window import Window
+from spg.widgets.state import StateMachine
 
 type WidgetType = Renderable | InterWidgets
 
@@ -44,7 +45,8 @@ class App:
         self._by_uid: dict[str, Any] = {}
         self.clock = self.window.clock
         self.target_fps = 60
-        self.state: Any = None
+        self.state: StateMachine | None = None
+        self._windows: list[Window] = []
         self._full_screen_dirty: bool = False
         self._last_window_bg: py.Color = py.Color(self.window.bg)
 
@@ -53,7 +55,7 @@ class App:
         else:
             set_logging(True)
         if debug:
-            enable_debug()
+            set_debug()
 
         self.delayed_tasks: list[dict[str, Any]] = []
 
@@ -64,7 +66,7 @@ class App:
     # --- registry --------------------------------------------------------
 
     @staticmethod
-    def _children_of(widget: Any) -> Iterable[Any]:
+    def _children_of(widget: WidgetType | Window) -> Iterable[WidgetType | Window]:
         kids = getattr(widget, "children", None)
         if callable(kids):
             res = kids()
@@ -81,9 +83,7 @@ class App:
                 elif isinstance(entry, Renderable):
                     yield entry
 
-    def _walk(self, root: Any) -> Iterable[Any]:
-        if root is None:
-            return
+    def _walk(self, root: WidgetType | Window) -> Iterable[WidgetType | Window]:
         seen = {id(root)}
         stack = [root]
         while stack:
@@ -95,7 +95,7 @@ class App:
                 seen.add(id(child))
                 stack.append(child)
 
-    def _register(self, root: Any) -> None:
+    def _register(self, root: WidgetType | Window) -> None:
         for w in self._walk(root):
             uid = getattr(w, "uid", None)
             if uid is None:
@@ -128,7 +128,7 @@ class App:
                 if uid is not None:
                     self._by_uid.pop(uid, None)
 
-    def register(self, widget: Any) -> None:
+    def register(self, widget: WidgetType) -> None:
         """Register by uid without making it visible."""
         self._register(widget)
         log.debug(f"[App] ({self.window.uid})    Registered <{type(widget).__name__}: {widget.uid}>")
@@ -215,7 +215,7 @@ class App:
                 ctx.set_event(event)
                 for w in self._widgets:
                     w.handle_event(event)
-                self.events()
+                self.events(event)
 
             if resized_to is not None:
                 self.resize(resized_to)
@@ -273,7 +273,7 @@ class App:
 
     # --- hooks (override in subclass) ------------------------------------
 
-    def events(self) -> None:
+    def events(self, ev: py.event.EventType) -> None:
         """Called once per frame, after events are dispatched to widgets."""
 
     def draw(self) -> None:

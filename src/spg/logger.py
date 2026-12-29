@@ -1,3 +1,4 @@
+from typing import Any
 import logging
 import os
 import sys
@@ -5,7 +6,7 @@ import sys
 _COLORS = {
     "DEBUG": "\033[38;5;208m",
     "INFO":  "\033[1;32m",
-    "WARN":  "\033[1;33m",
+    "WARNING":  "\033[1;33m",
     "ERROR": "\033[1;31m",
     "RESET": "\033[0m",
 }
@@ -44,7 +45,6 @@ class _SpgFormatter(logging.Formatter):
             return f"{c}[{record.levelname}]{_COLORS['RESET']} {msg}"
         return f"{c}SPG{_COLORS['RESET']} {msg}"
 
-
 log = logging.getLogger("spg")
 log.setLevel(logging.DEBUG)
 log.propagate = False
@@ -63,22 +63,34 @@ if not log.handlers:
     ))
     log.addHandler(_fh)
 
+def set_debug(enable=True):
+    if enable == True:
+        for h in log.handlers:
+            if getattr(h, "name", "") == "spg_console":
+                h.setLevel(logging.DEBUG)
+                h.setFormatter(_SpgFormatter(dev_mode=True))
 
-def enable_debug() -> None:
-    for h in log.handlers:
-        if getattr(h, "name", "") == "spg_console":
-            h.setLevel(logging.DEBUG)
-            h.setFormatter(_SpgFormatter(dev_mode=True))
+    elif enable == False:
+        for h in log.handlers:
+            if getattr(h, "name", "") == "spg_console":
+                h.setLevel(logging.INFO)
+                h.setFormatter(_SpgFormatter(dev_mode=False))
+
+def set_warning(enable=True):
+    if enable == True:
+        for h in log.handlers:
+            if getattr(h, "name", "") == "spg_console":
+                h.setLevel(logging.WARNING)
+                h.setFormatter(_SpgFormatter(dev_mode=True))
+
+    elif enable == False:
+        for h in log.handlers:
+            if getattr(h, "name", "") == "spg_console":
+                h.setLevel(logging.WARNING)
+                h.setFormatter(_SpgFormatter(dev_mode=False))
 
 
-def disable_debug() -> None:
-    for h in log.handlers:
-        if getattr(h, "name", "") == "spg_console":
-            h.setLevel(logging.INFO)
-            h.setFormatter(_SpgFormatter(dev_mode=False))
-
-
-def log_created(target, *args, **kwargs) -> None:
+def log_created(target: str | Any, *args, **kwargs) -> None:
     if not log.isEnabledFor(logging.INFO) and not log.isEnabledFor(logging.DEBUG):
         return
 
